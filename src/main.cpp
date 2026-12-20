@@ -611,7 +611,13 @@ int main(int argc, char** argv) {
 
     // Configure and run
     runtime::SimConfig config;
-    config.source_file = sv_path;
+    if (source_files.size() > 1) {
+        auto base_dir = std::filesystem::path(source_files.back()).parent_path();
+        config.source_file = (base_dir.empty() ? std::filesystem::path(top_module + ".sv")
+                                               : (base_dir / (top_module + ".sv"))).string();
+    } else {
+        config.source_file = sv_path;
+    }
     config.top_module = top_module;
     config.sim_duration_ns = sim_duration_ns;
     config.sim_backend = sim_backend;

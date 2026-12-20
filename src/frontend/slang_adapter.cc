@@ -355,7 +355,31 @@ private:
         }
     }
 
-    // Procedural blocks in the body scope.
+    template <typename Fn>
+    void visitScopeSymbols(const slang::ast::Scope& scope, Fn&& fn) {
+        for (auto& sym : scope.members()) {
+            if (sym.kind == slang::ast::SymbolKind::GenerateBlock) {
+                const auto& gb = sym.as<slang::ast::GenerateBlockSymbol>();
+                if (!gb.isUninstantiated) {
+                    visitScopeSymbols(gb, fn);
+                }
+            } else if (sym.kind == slang::ast::SymbolKind::GenerateBlockArray) {
+                const auto& gba = sym.as<slang::ast::GenerateBlockArraySymbol>();
+                for (const slang::ast::Symbol& member : gba.members()) {
+                    if (member.kind == slang::ast::SymbolKind::GenerateBlock) {
+                        const auto& gb = member.as<slang::ast::GenerateBlockSymbol>();
+                        if (!gb.isUninstantiated) {
+                            visitScopeSymbols(gb, fn);
+                        }
+                    }
+                }
+            } else {
+                fn(sym);
+            }
+        }
+    }
+
+    // Procedural blocks in the body scope (including instantiated generate blocks).
     // Walk the Slang AST (ast::Statement from ProceduralBlockSymbol::getBody())
     // to produce the additive Stmt/Expr IR, keeping body_ir as a lightweight
     // source-of-truth string placeholder for MVP.
@@ -376,8 +400,8 @@ private:
             }
         }
 
-        for (auto& sym : body.members()) {
-            if (sym.kind != slang::ast::SymbolKind::ProceduralBlock) continue;
+        visitScopeSymbols(body, [&](const slang::ast::Symbol& sym) {
+            if (sym.kind != slang::ast::SymbolKind::ProceduralBlock) return;
             auto& block = sym.as<slang::ast::ProceduralBlockSymbol>();
 
             ir::ProceduralBlock pb;
@@ -413,7 +437,7 @@ private:
             }
 
             mod.procedural_blocks.push_back(std::move(pb));
-        }
+        });
 
         // T-008: Extract continuous assignments (assign out = expr;) as implicit always_comb
         // In Slang, these are ContinuousAssignSymbol objects with a Driver expression.
@@ -423,8 +447,8 @@ private:
     void extractContinuousAssignments(const slang::ast::InstanceBodySymbol& body,
                                        ir::IRModule& mod,
                                        const std::string& mod_prefix) {
-        for (auto& sym : body.members()) {
-            if (sym.kind != slang::ast::SymbolKind::ContinuousAssign) continue;
+        visitScopeSymbols(body, [&](const slang::ast::Symbol& sym) {
+            if (sym.kind != slang::ast::SymbolKind::ContinuousAssign) return;
             auto& cassign = sym.as<slang::ast::ContinuousAssignSymbol>();
 
             // Continuous assignments are equivalent to always_comb processes
@@ -442,7 +466,7 @@ private:
             // Continuous assignments schedule like always_comb (Event region)
             // No explicit timing control - these are implicit always_comb
             mod.procedural_blocks.push_back(std::move(pb));
-        }
+        });
     }
 
     void extractContinuousAssignStmt(const slang::ast::Expression& expr,

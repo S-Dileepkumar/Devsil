@@ -45,8 +45,17 @@ public:
         // shortcut: one # line per event (no dedup of same-timestamp batches),
         // dedup when the engine emits timestamp-ordered batches at scale.
         for (const auto& ev : events) {
-            file_ << '#' << ev.timestamp_ns << '\n'
-                  << 'b' << ev.value << ' ' << ev.signal_hierarchical_name << '\n';
+            file_ << '#' << ev.timestamp_ns << '\n';
+            if (ev.value.size() == 1 &&
+                (ev.value[0] == '0' || ev.value[0] == '1' ||
+                 ev.value[0] == 'x' || ev.value[0] == 'z' ||
+                 ev.value[0] == 'X' || ev.value[0] == 'Z')) {
+                file_ << ev.value << ev.signal_hierarchical_name << '\n';
+            } else if (!ev.value.empty() && (ev.value[0] == 'b' || ev.value[0] == 'B')) {
+                file_ << ev.value << ' ' << ev.signal_hierarchical_name << '\n';
+            } else {
+                file_ << 'b' << ev.value << ' ' << ev.signal_hierarchical_name << '\n';
+            }
         }
     }
 

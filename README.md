@@ -367,6 +367,7 @@ Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD
 | T-020 | OpenTitan-Scale SoC & UVM Elaboration (`-f`, `-D`, `--with-uvm`) | ✅ COMPLETED (2026-12-21) |
 | T-021 | Phase 1 Runtime Depth & CLI (`ff_counter.fst`, DPI Active Queue, `--lint`/`--uvm-extract`/`--ai-models`) | ✅ COMPLETED (2026-12-21) |
 | T-022 | Phase 2 Scale & CI Coverage (`--max-memory`, `llvm-18-dev` CI job) | ✅ COMPLETED (2026-12-21) |
+| T-023 | SV/UVM Simulation & Waveform Accuracy (`VcdWriter`, `FstWriter` `vcd2fst`, `GenerateBlock`) | ✅ COMPLETED (2026-12-21) |
 
 Dependency chain: each mission gates the next; founder approval required before transitioning from PROPOSED to WORKING.
 
