@@ -114,3 +114,21 @@ TEST(ConformanceTest, AxiTestbenchExtractionAndLinting) {
     auto lint_top = lint::lint_file("AXI/AXI_TOP/top.sv");
     EXPECT_EQ(lint_top.file_path, "AXI/AXI_TOP/top.sv");
 }
+
+TEST(ConformanceTest, OpenTitanStyleFilelistAndPackageCli) {
+    ASSERT_TRUE(std::filesystem::exists("tests/specimens/opentitan_soc/opentitan.f"));
+    if (!std::filesystem::exists("build/src/DevSil")) {
+        GTEST_SKIP() << "build/src/DevSil not present in current build tree";
+    }
+    int rc = std::system(
+        "./build/src/DevSil -f tests/specimens/opentitan_soc/opentitan.f --diag-format gcc > /tmp/devsil_ot_out.txt 2>&1");
+    (void)rc;
+    std::ifstream out("/tmp/devsil_ot_out.txt");
+    std::string text((std::istreambuf_iterator<char>(out)), std::istreambuf_iterator<char>());
+    std::filesystem::remove("/tmp/devsil_ot_out.txt");
+    if (text.find("Frontend version: stub") != std::string::npos) {
+        GTEST_SKIP() << "Stub frontend active (Slang not installed)";
+    }
+    EXPECT_NE(text.find("Top module: opentitan_top"), std::string::npos);
+    EXPECT_NE(text.find("Build succeeded: 0 errors"), std::string::npos);
+}

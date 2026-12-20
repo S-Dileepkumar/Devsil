@@ -20,6 +20,8 @@
 
 #include <iostream>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <memory>
 #include <thread>
@@ -29,7 +31,10 @@ using namespace devsil;
 
 static void print_usage(const char* prog) {
     std::cerr << "Usage: " << prog << " <sv_file>... [options]\n";
+    std::cerr << "  -f <filelist.f>          read sources, +incdir+, +define+ from EDA filelist\n";
     std::cerr << "  -I <dir> / --incdir <dir> add include directory for Slang elaboration\n";
+    std::cerr << "  -D <macro>               define preprocessor macro\n";
+    std::cerr << "  --with-uvm               include built-in Apache-2.0 UVM core package\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator   run simulation (native in-process or external Verilator)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -56,6 +61,8 @@ int main(int argc, char** argv) {
 
     std::vector<std::string> source_files;
     std::vector<std::string> include_paths;
+    std::vector<std::string> defines;
+    bool with_uvm = false;
     std::string sv_path = argv[1];
 
     // Parse optional flags and additional positional source files
@@ -81,7 +88,65 @@ int main(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "-I" || arg == "--incdir") {
+        if (arg == "-f" || arg == "-F") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: " << arg << " requires a filelist path\n";
+                return 1;
+            }
+            const std::string fl_path = argv[++i];
+            std::ifstream fl(fl_path);
+            if (!fl.is_open()) {
+                std::cerr << "error: filelist not found: " << fl_path << "\n";
+                return 1;
+            }
+            const auto fl_dir = std::filesystem::path(fl_path).parent_path();
+            std::string line;
+            while (std::getline(fl, line)) {
+                auto hash_pos = line.find('#');
+                if (hash_pos != std::string::npos) line.erase(hash_pos);
+                auto sl_pos = line.find("//");
+                if (sl_pos != std::string::npos) line.erase(sl_pos);
+                std::istringstream iss(line);
+                std::string tok;
+                while (iss >> tok) {
+                    if (tok.rfind("+incdir+", 0) == 0) {
+                        std::string inc = tok.substr(8);
+                        if (!fl_dir.empty() && std::filesystem::path(inc).is_relative() &&
+                            std::filesystem::exists(fl_dir / inc)) {
+                            inc = (fl_dir / inc).string();
+                        }
+                        include_paths.push_back(inc);
+                    } else if (tok.rfind("+define+", 0) == 0) {
+                        defines.push_back(tok.substr(8));
+                    } else if (tok.rfind("-D", 0) == 0 && tok.size() > 2) {
+                        defines.push_back(tok.substr(2));
+                    } else if (tok.rfind("-I", 0) == 0 && tok.size() > 2) {
+                        include_paths.push_back(tok.substr(2));
+                    } else if (!tok.empty() && tok[0] != '-') {
+                        std::string src = tok;
+                        if (!fl_dir.empty() && std::filesystem::path(src).is_relative() &&
+                            !std::filesystem::exists(src) && std::filesystem::exists(fl_dir / src)) {
+                            src = (fl_dir / src).string();
+                        }
+                        if (!std::filesystem::exists(src)) {
+                            std::cerr << "error: source file in filelist not found: " << src << "\n";
+                            return 1;
+                        }
+                        source_files.push_back(src);
+                    }
+                }
+            }
+        } else if (arg == "--with-uvm") {
+            with_uvm = true;
+        } else if (arg == "-D") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: -D requires a macro\n";
+                return 1;
+            }
+            defines.push_back(argv[++i]);
+        } else if (arg.rfind("-D", 0) == 0 && arg.size() > 2) {
+            defines.push_back(arg.substr(2));
+        } else if (arg == "-I" || arg == "--incdir") {
             if (i + 1 >= argc) {
                 std::cerr << "error: " << arg << " requires a directory path\n";
                 return 1;
@@ -210,6 +275,15 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (with_uvm) {
+        const std::string uvm_dir = "third_party/uvm";
+        const std::string uvm_pkg = uvm_dir + "/uvm_pkg.sv";
+        if (std::filesystem::exists(uvm_pkg)) {
+            include_paths.insert(include_paths.begin(), uvm_dir);
+            source_files.insert(source_files.begin(), uvm_pkg);
+        }
+    }
+
     if (source_files.empty()) {
         std::cerr << "error: no input source files provided\n";
         print_usage(argv[0]);
@@ -219,7 +293,7 @@ int main(int argc, char** argv) {
 
     // Step 1: Parse SV/V sources via Slang adapter
     auto parser = frontend::create_adapter();
-    auto unit = parser->parse(source_files, include_paths);
+    auto unit = parser->parse(source_files, include_paths, defines);
 
     // T-016: build the reporter policy from CLI flags (--Werror-<code>,
     // --Wno-<code>, --diag-format). Shared by report and sim modes.
