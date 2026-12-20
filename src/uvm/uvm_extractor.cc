@@ -6,6 +6,7 @@
 #include <random>
 #include <regex>
 #include <sstream>
+#include <unordered_set>
 
 namespace devsil {
 namespace uvm {
@@ -23,30 +24,34 @@ UvmExtractionResult extract_uvm_from_file(const std::string& sv_path) {
     const std::string content = buf.str();
 
     const std::regex class_re(
-        R"(class\s+([A-Za-z_][A-Za-z0-9_]*)\s+extends\s+(uvm_[A-Za-z0-9_]+))");
+        R"(class\s+([A-Za-z_][A-Za-z0-9_]*)\s+extends\s+([A-Za-z_][A-Za-z0-9_]*))");
     const std::regex rand_re(
-        R"(rand\s+(?:logic|bit|int|reg)?\s*(?:\[(\d+):(\d+)\])?\s*([A-Za-z_][A-Za-z0-9_]*)\s*;)");
+        R"(rand\s+(?:logic|bit|int|reg)?\s*(?:\[(\d+):(\d+)\])?\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[\s*\])?\s*;)");
     const std::regex cfg_re(
-        R"(uvm_config_db\s*#[^;]*::\s*set\s*\([^;]*,\s*\"([^\"]+)\")");
+        R"(uvm_config_db\s*#[^;]*::\s*(?:set|get)\s*\([^;]*,\s*\"([^\"]+)\")");
 
+    std::unordered_set<std::string> known_uvm_classes;
     std::istringstream lines(content);
     std::string line;
     std::string current_class;
-    std::string current_base;
 
     while (std::getline(lines, line)) {
         std::smatch m;
         if (std::regex_search(line, m, class_re)) {
-            current_class = m[1].str();
-            current_base = m[2].str();
-            UvmComponentNode node;
-            node.name = current_class;
-            node.base_class = current_base;
-            node.full_name = current_class;
-            if (current_base == "uvm_test" && res.top_test.empty()) {
-                res.top_test = current_class;
+            const std::string cls = m[1].str();
+            const std::string base = m[2].str();
+            if (base.rfind("uvm_", 0) == 0 || known_uvm_classes.count(base)) {
+                current_class = cls;
+                known_uvm_classes.insert(cls);
+                UvmComponentNode node;
+                node.name = cls;
+                node.base_class = base;
+                node.full_name = cls;
+                if (base == "uvm_test" && res.top_test.empty()) {
+                    res.top_test = cls;
+                }
+                res.components.push_back(node);
             }
-            res.components.push_back(node);
         } else if (!current_class.empty() && std::regex_search(line, m, rand_re)) {
             UvmRandField f;
             f.item_class = current_class;

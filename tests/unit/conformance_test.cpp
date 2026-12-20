@@ -93,3 +93,24 @@ TEST(ConformanceTest, SvLinterPreviewApplyAndUndo) {
 
     std::filesystem::remove(path);
 }
+
+TEST(ConformanceTest, AxiTestbenchExtractionAndLinting) {
+    if (!std::filesystem::exists("AXI/AXI_TB/axi_test.sv")) {
+        GTEST_SKIP() << "AXI/ testbench directory not present in workspace";
+    }
+
+    auto test_res = uvm::extract_uvm_from_file("AXI/AXI_TB/axi_test.sv");
+    ASSERT_TRUE(test_res.success) << test_res.error_message;
+    EXPECT_EQ(test_res.top_test, "axi_test");
+    EXPECT_GE(test_res.components.size(), 2u);  // axi_test + test1
+    EXPECT_FALSE(test_res.config_db_entries.empty());
+
+    auto trans_res = uvm::extract_uvm_from_file("AXI/AXI_TB/axi_trans.sv");
+    ASSERT_TRUE(trans_res.success) << trans_res.error_message;
+    EXPECT_GE(trans_res.rand_fields.size(), 10u);  // AWID, AWADDR, WDATA[], etc.
+
+    auto lint_if = lint::lint_file("AXI/AXI_IF/axi_if.sv");
+    EXPECT_EQ(lint_if.file_path, "AXI/AXI_IF/axi_if.sv");
+    auto lint_top = lint::lint_file("AXI/AXI_TOP/top.sv");
+    EXPECT_EQ(lint_top.file_path, "AXI/AXI_TOP/top.sv");
+}

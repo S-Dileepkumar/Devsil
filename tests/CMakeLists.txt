@@ -121,6 +121,8 @@ add_test(NAME InteractiveCLI_TESTS COMMAND interactive_cli_test)
 add_test(NAME WaveformWriter_TESTS COMMAND waveform_writer_test)
 # UVM & IEEE Conformance
 add_test(NAME Conformance_TESTS COMMAND conformance_test)
+set_tests_properties(Conformance_TESTS PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 # AI-016
 add_test(NAME AiEngine_TESTS COMMAND ai_engine_test)
 # T-017

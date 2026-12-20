@@ -28,7 +28,8 @@
 using namespace devsil;
 
 static void print_usage(const char* prog) {
-    std::cerr << "Usage: " << prog << " <sv_file> [options]\n";
+    std::cerr << "Usage: " << prog << " <sv_file>... [options]\n";
+    std::cerr << "  -I <dir> / --incdir <dir> add include directory for Slang elaboration\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator   run simulation (native in-process or external Verilator)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -53,13 +54,11 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    std::vector<std::string> source_files;
+    std::vector<std::string> include_paths;
     std::string sv_path = argv[1];
-    if (!std::filesystem::exists(sv_path)) {
-        std::cerr << "error: source file not found: " << sv_path << "\n";
-        return 1;
-    }
 
-    // Parse optional flags
+    // Parse optional flags and additional positional source files
     std::string sim_backend;
     std::string top_module;
     uint64_t sim_duration_ns = 1000;
@@ -80,9 +79,17 @@ int main(int argc, char** argv) {
     std::string wave_format = "vcd";        // T-FST: --format vcd|fst
     bool debug_cli = false;                  // T-013: --debug-cli flag
 
-    for (int i = 2; i < argc; ++i) {
+    for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--sim") {
+        if (arg == "-I" || arg == "--incdir") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: " << arg << " requires a directory path\n";
+                return 1;
+            }
+            include_paths.push_back(argv[++i]);
+        } else if (arg.rfind("-I", 0) == 0 && arg.size() > 2) {
+            include_paths.push_back(arg.substr(2));
+        } else if (arg == "--sim") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --sim requires an argument (native|verilator)\n";
                 return 1;
@@ -190,6 +197,12 @@ int main(int argc, char** argv) {
                           << diag_format << "\n";
                 return 1;
             }
+        } else if (!arg.empty() && arg[0] != '-') {
+            if (!std::filesystem::exists(arg)) {
+                std::cerr << "error: source file not found: " << arg << "\n";
+                return 1;
+            }
+            source_files.push_back(arg);
         } else {
             std::cerr << "error: unknown argument: " << arg << "\n";
             print_usage(argv[0]);
@@ -197,9 +210,16 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Step 1: Parse SV source via Slang adapter
+    if (source_files.empty()) {
+        std::cerr << "error: no input source files provided\n";
+        print_usage(argv[0]);
+        return 1;
+    }
+    sv_path = source_files.front();
+
+    // Step 1: Parse SV/V sources via Slang adapter
     auto parser = frontend::create_adapter();
-    auto unit = parser->parse({sv_path});
+    auto unit = parser->parse(source_files, include_paths);
 
     // T-016: build the reporter policy from CLI flags (--Werror-<code>,
     // --Wno-<code>, --diag-format). Shared by report and sim modes.
@@ -399,15 +419,17 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Create VCD writer
-    auto vcd_writer = runtime::create_vcd_writer();
+    // Create dual-mode waveform writer (VCD or binary FST per --format)
+    const runtime::WaveformFormat wfmt =
+        (wave_format == "fst") ? runtime::WaveformFormat::Fst : runtime::WaveformFormat::Vcd;
+    auto wave_writer = runtime::create_waveform_writer(wfmt);
 
     // Create the selected engine
     std::unique_ptr<runtime::ISimulationEngine> engine;
     if (sim_backend == "native") {
-        engine = runtime::create_native_simulator(vcd_writer.get());
+        engine = runtime::create_native_simulator(wave_writer.get());
     } else {  // verilator
-        engine = runtime::create_verilator_simulator(vcd_writer.get());
+        engine = runtime::create_verilator_simulator(wave_writer.get());
     }
 
     if (!engine) {

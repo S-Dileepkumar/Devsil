@@ -70,22 +70,23 @@ public:
         if (!driver->processOptions()) return unit;
         if (!driver->parseAllSources()) return unit;
         auto compilation = driver->createCompilation();
-        if (!compilation || !driver->runFullCompilation()) return unit;
+        if (!compilation) return unit;
+
+        const bool compiled_ok = driver->runFullCompilation();
 
         // T-008: Store driver first (keeps SourceManager alive for string storage),
         // then move compilation into unique_ptr for dependency analysis.
         driver_ = std::move(driver);
         compilation_ = std::move(compilation);
 
-        // T-016: map Slang diagnostics into the unified funnel. Slang remains
-        // the parse/elaboration authority; we translate severity + location +
-        // formatted message into ir::Diagnostic with a DSV- code so the final
-        // reporter (src/core/diagnostics.cc) is the only printer. Slang's own
-        // code name is preserved in the message text for cross-reference.
+        // T-016: map Slang diagnostics into the unified funnel (even when
+        // compilation fails, so errors flow through DiagnosticSink).
         {
             ir::DiagnosticSink sink{&unit.diagnostics};
             map_slang_diagnostics(*driver_, sink);
         }
+
+        if (!compiled_ok) return unit;
 
         // Freeze compilation before analysis (required for slanged analysis)
         compilation_->freeze();

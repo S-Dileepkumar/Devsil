@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace devsil {
 namespace ai {
@@ -71,20 +73,49 @@ AiInferenceResponse AiEngine::infer(const AiInferenceRequest& req) const {
         return resp;
     }
 
-    std::string cmd = bin + " run \"" + req.model + "\" \"" + req.prompt + "\" 2>&1";
-    FILE* fp = popen(cmd.c_str(), "r");
-    if (!fp) {
-        resp.error_message = "Failed to invoke ollama process";
+    int pipefd[2];
+    if (pipe(pipefd) != 0) {
+        resp.error_message = "Failed to create pipe for ollama invocation";
         return resp;
     }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        resp.error_message = "Failed to fork ollama process";
+        return resp;
+    }
+
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        char* const argv[] = {
+            const_cast<char*>(bin.c_str()),
+            const_cast<char*>("run"),
+            const_cast<char*>(req.model.c_str()),
+            const_cast<char*>(req.prompt.c_str()),
+            nullptr
+        };
+        execvp(bin.c_str(), argv);
+        _exit(127);
+    }
+
+    close(pipefd[1]);
     std::ostringstream oss;
     char buf[512];
-    while (fgets(buf, sizeof(buf), fp)) {
-        oss << buf;
+    ssize_t n = 0;
+    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+        oss.write(buf, n);
     }
-    int rc = pclose(fp);
+    close(pipefd[0]);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
     resp.output = oss.str();
-    resp.success = (rc == 0);
+    resp.success = (WIFEXITED(status) && WEXITSTATUS(status) == 0);
     if (!resp.success) {
         resp.error_message = "Ollama exited with non-zero status";
     }
