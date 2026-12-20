@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="How DevSil works: execution pipeline, delta-cycle scheduler, smart-rebuild cache, GPL boundary, and per-file source reference.">
+    <title>How DevSil Works</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%);
+            color: white;
+            border-radius: 12px;
+        }
+        .header h1 { font-size: 2.6rem; margin-bottom: 0.5rem; }
+        .header p { font-size: 1.1rem; opacity: 0.95; }
+        .toc {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 2.5rem;
+        }
+        .toc h2 { font-size: 1.2rem; color: #16213e; margin-bottom: 0.75rem; }
+        .toc ul { list-style: none; columns: 2; gap: 2rem; }
+        .toc li { padding: 0.25rem 0; }
+        .toc a { color: #7c3aed; text-decoration: none; font-weight: 500; }
+        .toc a:hover { text-decoration: underline; }
+        .section { margin-bottom: 3rem; }
+        .section h2 {
+            font-size: 1.8rem;
+            color: #16213e;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .section h3 {
+            font-size: 1.3rem;
+            color: #1e293b;
+            margin: 1.5rem 0 0.75rem;
+        }
+        .diagram-box {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin: 1.25rem 0;
+            overflow-x: auto;
+        }
+        pre.mermaid { text-align: center; }
+        .callout {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            border-radius: 8px;
+            padding: 1rem 1.25rem;
+            margin: 1.25rem 0;
+            font-size: 0.95rem;
+        }
+        .callout.gpl { background: #fee2e2; border-left-color: #dc2626; }
+        .callout strong { color: #16213e; }
+        table.ref {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            font-size: 0.92rem;
+        }
+        table.ref th {
+            background: #4c1d95;
+            color: white;
+            text-align: left;
+            padding: 0.75rem 1rem;
+        }
+        table.ref td {
+            padding: 0.6rem 1rem;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        table.ref tr:last-child td { border-bottom: none; }
+        table.ref td code {
+            background: #f1f5f9;
+            color: #7c3aed;
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.85rem;
+            white-space: nowrap;
+        }
+        .layer-tag {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            padding: 0.1rem 0.5rem;
+            border-radius: 9999px;
+            color: white;
+        }
+        .layer-tag.frontend { background: #0891b2; }
+        .layer-tag.core { background: #7c3aed; }
+        .layer-tag.compiler { background: #ea580c; }
+        .layer-tag.runtime { background: #16a34a; }
+        .layer-tag.cli { background: #334155; }
+        code.inline {
+            background: #f1f5f9;
+            color: #7c3aed;
+            padding: 0.1rem 0.35rem;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.88em;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 3rem;
+            padding: 1.5rem;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            font-size: 0.9rem;
+            color: #64748b;
+        }
+        .footer a { color: #7c3aed; }
+        @media (max-width: 700px) { .toc ul { columns: 1; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>How DevSil Works</h1>
+        <p>End-to-end execution flow, the delta-cycle scheduler, the smart-rebuild cache, the GPL boundary &mdash; and a one-line reference for every source file.</p>
+    </div>
+
+    <div class="toc">
+        <h2>On this page</h2>
+        <ul>
+            <li><a href="#e2e">1. End-to-end execution</a></li>
+            <li><a href="#delta">2. The delta-cycle scheduler</a></li>
+            <li><a href="#cache">3. Smart-rebuild cache</a></li>
+            <li><a href="#engines">4. Two engines, one GPL boundary</a></li>
+            <li><a href="#files">5. Source file reference</a></li>
+            <li><a href="#defines">6. Build defines</a></li>
+        </ul>
+    </div>
+
+    <div class="section" id="e2e">
+        <h2>1. End-to-end execution</h2>
+        <p>One <code class="inline">devsil design.sv --sim native</code> invocation walks this path. The cache
+        short-circuits everything after key computation when inputs are unchanged.</p>
+        <div class="diagram-box">
+            <pre class="mermaid">
+flowchart TD
+    CLI["devsil design.sv [flags]"] --> DEPS["DependencyAnalyzer<br/>src/compiler/dependency_analyzer.h<br/>module DAG + SHA-256 key"]
+    DEPS --> GET{"CacheBackend GET<br/>src/compiler/cache.h<br/>~/.cache/devsil/&lt;key&gt;/"}
+    GET -->|HIT| REUSE["Reuse cached .o artifact<br/>skip compile"]
+    GET -->|MISS| FR["Slang frontend<br/>src/frontend/slang_adapter.cc<br/>parse + extract to IR"]
+    FR --> IR["DevSil IR graph<br/>src/core/ir.h"]
+    IR --> AN["AnalysisEngine<br/>pluggable checks:<br/>dups / orphans / unbound ports"]
+    IR --> BE["Backend<br/>.ll text OR real LLVM O0&ndash;O3"]
+    BE --> PUT["Atomic cache PUT<br/>.o + .sha256"]
+    PUT --> REUSE
+    REUSE --> RUN{"--sim engine"}
+    RUN -->|native| NAT["Native delta-cycle engine<br/>src/runtime/native_engine.cc"]
+    RUN -->|verilator| VER["Verilator external process<br/>src/runtime/verilator_engine.cc"]
+    NAT --> VCD["VCD waveforms<br/>src/runtime/vcd_writer.cc"]
+    VER --> VCD
+    VCD --> OUT["Inspect / parity gate"]
+    style IR fill:#7c3aed,stroke:#4c1d95,color:#fff
+    style GET fill:#f59e0b,stroke:#b45309,color:#111
+            </pre>
+        </div>
+        <p><strong>Frontend</strong> hands Slang's driver the source, then walks the resolved AST and
+        populates IR nodes (modules, ports, instances, procedural blocks). The <strong>IR graph</strong>
+        (<code class="inline">src/core/ir.h</code>) is the contract every other layer consumes &mdash; it is
+        intentionally additive-only, so extensions never break the interface.</p>
+        <p><strong>Analysis</strong> is registry-based: each check is one class registered with
+        <code class="inline">AnalysisEngine</code>; adding a check is one class + one register call.
+        <strong>Backend</strong> has two tiers: a zero-linkage <code class="inline">.ll</code> text emitter
+        (always available) and the real LLVM machine-code emitter (O0 default; O1&ndash;O3 with LTO;
+        emits <code class="inline">.o</code> plus a <code class="inline">.s</code> for inspection).</p>
+    </div>
+
+    <div class="section" id="delta">
+        <h2>2. The delta-cycle scheduler</h2>
+        <p>The native engine (<code class="inline">src/runtime/native_engine.cc</code>) implements the IEEE 1800
+        time-slot model with an in-process min-heap event queue. Within one timestamp, regions run in a fixed
+        order and the loop repeats until nothing re-fires:</p>
+        <div class="diagram-box">
+            <pre class="mermaid">
+flowchart LR
+    subgraph T["One timestamp (delta cycle)"]
+        ACTIVE["Active region<br/>blocking '=' evaluations"] --> EVT["Drain event queue<br/>(min-heap by time)"]
+        EVT --> NBA["NBA region<br/>non-blocking '&lt;=' applied"]
+        NBA --> REA["Reactive region<br/](deferred semantics)"]
+        REA --> RESTART["Re-fire sensitivity lists"]
+        RESTART -->|new events| EVT
+    end
+    RESTART -->|queue empty| ADV["Advance to next event time"]
+    ADV -.-> ACTIVE
+    ADV -->|t &gt;= duration| STOP["Stop · emit VCD"]
+    style ACTIVE fill:#0891b2,color:#fff
+    style NBA fill:#16a34a,color:#fff
+    style RESTART fill:#f59e0b,color:#111
+            </pre>
+        </div>
+        <div class="callout">
+            <strong>Guard:</strong> a <code class="inline">MAX_DELTA_CYCLES</code> limit bounds the delta loop
+            so combinational feedback cannot hang the run. R1&ndash;R5 resolutions in
+            <code class="inline">eda-platform/docs/architecture/execution_model.md</code> bound the implementation.
+        </div>
+        <p><strong>Auto-clock</strong> (<code class="inline">src/runtime/auto_clock_driver.h</code>, T-P0):
+        when <code class="inline">clock_port</code> is set but no testbench drives it, a synthetic square wave
+        (period <code class="inline">sim_duration / 10</code>, min 1 ns/edge) keeps the design ticking &mdash;
+        gated by <code class="inline">DEV_SIL_AUTO_CLOCK</code>.</p>
+    </div>
+
+    <div class="section" id="cache">
+        <h2>3. Smart-rebuild cache (T-008)</h2>
+        <p>Content-addressed incremental compilation. The key is computed over the design's source set,
+        <code class="inline">CMakeLists.txt</code>, and compile flags &mdash; with length-prefixed material so
+        no hash-ambiguous inputs are possible.</p>
+        <div class="diagram-box">
+            <pre class="mermaid">
+flowchart TD
+    A["design source + CMakeLists + flags"] --> B["Deterministic SHA-256 key<br/>(len-prefixed inputs, dependency_analyzer)"]
+    B --> C{"GET in ~/.cache/devsil/&lt;key&gt;/<br/>(XDG override respected)"}
+    C -->|MISS| D["Compile .o via backend"]
+    D --> E["Atomic PUT: .o + .sha256"]
+    E --> F["Next run: instant reuse"]
+    C -->|HIT| F
+    style C fill:#f59e0b,stroke:#b45309,color:#111
+    style F fill:#16a34a,stroke:#15803d,color:#fff
+            </pre>
+        </div>
+        <p>PUTs are atomic (write temp, rename) and verified against a stored
+        <code class="inline">.sha256</code>; simulation-mode runs reject <code class="inline">--cache-status</code>.
+        Gated by <code class="inline">DEV_SIL_SMART_REBUILDS</code>.</p>
+    </div>
+
+    <div class="section" id="engines">
+        <h2>4. Two engines, one GPL boundary</h2>
+        <p><code class="inline">--sim native</code> runs in-process with the delta-cycle engine;
+        <code class="inline">--sim verilator</code> delegates to Verilator &mdash; strictly as an
+        <strong>external process</strong>. The <code class="inline">VCD value-line parser</code>
+        (<code class="inline">src/runtime/vcd_parser.h</code>) was split out of the Verilator engine so
+        tests can exercise waveform files with no Verilator symbols involved.</p>
+        <div class="diagram-box">
+            <pre class="mermaid">
+flowchart LR
+    D["DevSil binary<br/>(Apache 2.0)"] -->|shells out| V["verilator CLI (GPLv2)"]
+    V -->|generates| M["C++ model + testbench"]
+    D -->|host g++| M
+    M --> R["Separate process runs"]
+    R --> W["VCD out"]
+    style D fill:#7c3aed,color:#fff
+    style V fill:#dc2626,color:#fff
+    style R fill:#16a34a,color:#fff
+            </pre>
+        </div>
+        <div class="callout gpl">
+            <strong>GPL rule (non-negotiable):</strong> Verilator objects and headers never enter a DevSil
+            binary. The boundary is a process fork/exec, full stop. Slang and LLVM are the only linked
+            frontends/backends, both Apache 2.0.
+        </div>
+    </div>
+
+    <div class="section" id="files">
+        <h2>5. Source file reference</h2>
+        <p>One line per file under <code class="inline">src/</code>. IDs map to
+        <code class="inline">eda-platform/docs/architecture/component_architecture.md</code>.</p>
+        <table class="ref">
+            <thead>
+                <tr><th style="width:34%">File</th><th>What it does</th></tr>
+            </thead>
+            <tbody>
+                <tr><td colspan="2"><span class="layer-tag cli">CLI</span> &nbsp;entry point</td></tr>
+                <tr><td><code>src/main.cpp</code></td><td>CLI orchestrator: parses flags, drives the cache &rarr; frontend &rarr; analysis &rarr; backend &rarr; engine pipeline.</td></tr>
+
+                <tr><td colspan="2"><span class="layer-tag frontend">FRONTEND</span> &nbsp;SystemVerilog &rarr; IR</td></tr>
+                <tr><td><code>src/frontend/adapter.h</code></td><td>HDL-FRONTEND-01: <code>ISlangAdapter</code> interface (ADR-003); Slang is the only real implementation.</td></tr>
+                <tr><td><code>src/frontend/slang_adapter.cc</code></td><td>Real adapter: drives Slang, extracts modules/ports/instances/procedural blocks into IR; decomposes <code>ExpressionStatement</code> &rarr; <code>ConditionalOp</code> (line ~477) and <code>Timed</code> statements into <code>always_ff</code> bodies.</td></tr>
+                <tr><td><code>src/frontend/stub_frontend.cc</code></td><td>No-op fallback adapter used when Slang is not linked (<code>DEV_SIL_FRONTEND_STUB</code>).</td></tr>
+
+                <tr><td colspan="2"><span class="layer-tag core">CORE</span> &nbsp;IR + analysis</td></tr>
+                <tr><td><code>src/core/ir.h</code></td><td>IR-CORE-01: the IR graph contract (ADR-004) &mdash; directed graph, UUID v4 primary keys; additive-only extension policy.</td></tr>
+                <tr><td><code>src/core/analysis.h</code> / <code>.cc</code></td><td>ANALYSIS-01: structural reports &mdash; duplicate signal names, orphan signals, unbound instance ports.</td></tr>
+                <tr><td><code>src/core/engine/check.h</code></td><td>CORE-ENGINE-01: pluggable check interface; a new check = one <code>IAnalysisCheck</code> class + one register call.</td></tr>
+                <tr><td><code>src/core/engine/checks.cc</code></td><td>The concrete checks implementing duplicate/orphan/unbound detection over a <code>CompileUnit</code>.</td></tr>
+                <tr><td><code>src/core/engine/engine.h</code> / <code>.cc</code></td><td><code>AnalysisEngine</code>: owns the check registry and runs it; re-entrant, mutates no global state.</td></tr>
+
+                <tr><td colspan="2"><span class="layer-tag compiler">COMPILER</span> &nbsp;IR &rarr; artifacts</td></tr>
+                <tr><td><code>src/compiler/backend.h</code></td><td>COMP-BACKEND-01: <code>IBackendEmitter</code> interface; <code>CompileResponse</code> carries <code>Status::CacheHit</code> (the T-009 Phase 4 hook point).</td></tr>
+                <tr><td><code>src/compiler/llvm_emitter.h</code> / <code>.cc</code></td><td>COMP-BACKEND-03: RTL IR &rarr; LLVM IR <em>text</em> (<code>.ll</code>) with zero LLVM linkage &mdash; valid for a later <code>clang -c</code>.</td></tr>
+                <tr><td><code>src/compiler/llvm_machine_emitter.h</code> / <code>.cc</code></td><td>COMP-BACKEND-05 (T-009 P3): builds a real <code>llvm::Module</code>, runs a PassBuilder pipeline (O0 default, O1&ndash;O3 LTO), emits <code>.o</code> (+ <code>.s</code>). Real build only.</td></tr>
+                <tr><td><code>src/compiler/llvm_backend_factory.cc</code></td><td>COMP-BACKEND-04: <code>create_backend()</code> for LLVM-found builds (the stub path defines it in <code>stub_backend.cc</code> instead).</td></tr>
+                <tr><td><code>src/compiler/stub_backend.cc</code></td><td>NotImplemented fallback when LLVM is absent (<code>DEV_SIL_BACKEND_STUB</code>).</td></tr>
+                <tr><td><code>src/compiler/dependency_analyzer.h</code></td><td>T-008: walks the Slang AST into a module dependency DAG and a deterministic cache key (hierarchy + parameter overrides).</td></tr>
+                <tr><td><code>src/compiler/cache.h</code></td><td>T-008: <code>CacheBackend</code> GET/PUT, SHA-256-keyed, XDG-cache-rooted, atomic writes + <code>.sha256</code> verify.</td></tr>
+                <tr><td><code>src/compiler/sha256_utils.h</code></td><td>SHA-256 hex helpers shared by the cache layer and the dependency analyzer.</td></tr>
+
+                <tr><td colspan="2"><span class="layer-tag runtime">RUNTIME</span> &nbsp;simulate + waveforms</td></tr>
+                <tr><td><code>src/runtime/engine.h</code></td><td>SIM-RUNTIME-01: <code>ISimulationEngine</code> interface + <code>create_native_simulator()</code> factory declaration.</td></tr>
+                <tr><td><code>src/runtime/native_engine.cc</code></td><td>SIM-NATIVE-01 (T-007): cycle-accurate engine; in-process min-heap event queue; IEEE 1800 Active/NBA/Reactive regions; <code>MAX_DELTA_CYCLES</code> guard.</td></tr>
+                <tr><td><code>src/runtime/verilator_engine.cc</code></td><td>T-005: runs Verilator strictly as an external process (GPL boundary); compiles the generated model with host g++ and spawns it.</td></tr>
+                <tr><td><code>src/runtime/simulator.cc</code></td><td>Phase-1 basic scheduler stub; superseded by the native engine for delta-cycle accuracy.</td></tr>
+                <tr><td><code>src/runtime/auto_clock_driver.h</code></td><td>T-P0: synthetic square-wave clock stimulus when <code>clock_port</code> has no driver; gated by <code>DEV_SIL_AUTO_CLOCK</code>.</td></tr>
+                <tr><td><code>src/runtime/waveform.h</code></td><td>WAVEGEN-01: <code>IWaveformWriter</code> interface (VCD only in MVP; FST deferred).</td></tr>
+                <tr><td><code>src/runtime/vcd_writer.cc</code></td><td>WAVEGEN-01: IEEE 1364 VCD emission.</td></tr>
+                <tr><td><code>src/runtime/vcd_parser.h</code></td><td>T-007 P0: VCD value-line parser, split out so tests can run on synthetic files with no Verilator symbols (multi-char ids, <code>$timescale</code>).</td></tr>
+            </tbody>
+        </table>
+        <p style="margin-top:1rem; font-size:0.9rem; color:#64748b">
+        Tests live under <code class="inline">tests/unit/</code> (GTest) with RTL specimens in
+        <code class="inline">tests/specimens/</code>; the 13-suite ctest gate is the verification contract.
+        Debug/dump utilities are in <code class="inline">tests/tools/</code>.</p>
+    </div>
+
+    <div class="section" id="defines">
+        <h2>6. Build defines</h2>
+        <table class="ref">
+            <thead><tr><th>Define</th><th>Effect</th></tr></thead>
+            <tbody>
+                <tr><td><code>DEV_SIL_FRONTEND_REAL</code></td><td><code>slang_adapter.cc</code> compiles and links against <code>slang::slang</code>.</td></tr>
+                <tr><td><code>DEV_SIL_FRONTEND_STUB</code></td><td><code>stub_frontend.cc</code> instead; no Slang API calls appear.</td></tr>
+                <tr><td><code>DEV_SIL_BACKEND_REAL</code></td><td>LLVM found: <code>llvm_machine_emitter</code> + real factory active.</td></tr>
+                <tr><td><code>DEV_SIL_BACKEND_STUB</code></td><td>No LLVM: stub backend, <code>.ll</code> text emitter still available.</td></tr>
+                <tr><td><code>DEV_SIL_SMART_REBUILDS</code></td><td>T-008 cache layer compiled in and active; <code>.cache_key</code> baked at configure time.</td></tr>
+                <tr><td><code>DEV_SIL_AUTO_CLOCK</code></td><td>T-P0 synthetic clock driver enabled (off by default).</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="footer">
+        <p>DevSil · Apache 2.0 · Back to <a href="index.html">documentation hub</a> ·
+        Full task record in <a href="../eda-platform/docs/management/TASK_BOARD.md">TASK_BOARD.md</a> ·
+        Scheduling semantics in <a href="../eda-platform/docs/architecture/execution_model.md">execution_model.md</a></p>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            themeVariables: {
+                primaryColor: '#7c3aed',
+                primaryTextColor: '#fff',
+                primaryBorderColor: '#4c1d95',
+                lineColor: '#7c3aed',
+                fontSize: '14px'
+            },
+            flowchart: { curve: 'basis', htmlLabels: true }
+        });
+    </script>
+</body>
+</html>

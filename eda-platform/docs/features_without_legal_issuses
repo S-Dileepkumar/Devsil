@@ -1,0 +1,19 @@
+Below is what I'd treat as safe to build into your own projects, based on the Questa profile. I'm not a lawyer, and I didn't retrieve Siemens' license terms, so for anything you'll sell or ship, have an IP lawyer check the grey zone.
+
+Feature	Verdict	Why
+SystemVerilog, Verilog, VHDL and SystemC support	Safe	These come from public IEEE standards (1800, 1364, 1076, 1666). Implement from the spec and don't copy its text.
+UVM	Safe	The Accellera UVM kit is licensed under Apache-2.0, so you can bundle or build on it. Keep the LICENSE and NOTICE files.
+SVA and PSL assertions, VCD dumps, DPI/VPI, UPF power intent, SDF annotation	Safe	All are standard-defined. Build from the standards.
+Coverage (code and functional)	Mostly safe	The idea is generic, and the UCIS API is a standard. Use UCIS or your own format.
+Portable Stimulus (PSS)	Likely safe	It is an Accellera standard. Check its license before you copy any reference code.
+Compiled single-kernel simulation, delta-cycle scheduling, 2-state/4-state modes, X-propagation, CDC metastability injection	Safe as general techniques	Write your own code. Don't take it from Questa output or documentation.
+Profiling, selective visibility (the +acc idea), incremental compile, multi-core partitioning, library/work-directory concept, regression and coverage merge	Safe as concepts	These are standard engineering ideas, but see the patent caution below.
+Commands like vlog, vsim, qrun	Be careful	Matching command names for compatibility is usually fine. Don't copy the help text or manuals, and don't use the names Questa, ModelSim or Visualizer in your product name.
+Patents (SmartCompile, coverage acceleration and similar)	Unknown	Copyright doesn't protect these, and patents can. I can't clear this, so a patent search is needed before commercial release.
+WLF and UCDB binary formats	Avoid	These are proprietary. Reverse engineering them may breach the license. Use VCD, FST or UCIS instead.
+Questa docs text, GUI layout and icons, libraries, sample code, tool output	Avoid	Copying any of it is a copyright and license risk.
+Claims like "reference simulator" or "fastest"	Avoid	These are Siemens' marketing claims, not yours.
+
+Also avoid decompiling the tool, and publishing benchmarks against it without reading its license first.
+
+For your simulator project, the safest route is to implement the IEEE standards, UVM under Apache-2.0, VCD/FST waveforms and UCIS coverage, using your own code and naming.

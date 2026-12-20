@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="DevSil - Modular RTL-to-simulation EDA workbench (redirect to index.html)">
+    <meta http-equiv="refresh" content="0;url=index.html">
+    <title>DevSil - Project Documentation</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%);
+            color: white;
+            border-radius: 12px;
+        }
+        .header h1 {
+            font-size: 2.8rem;
+            margin-bottom: 0.5rem;
+        }
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.95;
+        }
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-top: 1rem;
+        }
+        .badge.license { background: #dc2626; color: white; }
+        .badge.version { background: #16a34a; color: white; }
+        .badge.language { background: #ea580c; color: white; }
+        .nav-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+        .nav-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            text-decoration: none;
+            color: inherit;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .nav-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+        }
+        .nav-card h2 {
+            font-size: 1.3rem;
+            margin-bottom: 0.5rem;
+            color: #16213e;
+        }
+        .nav-card p {
+            color: #64748b;
+            font-size: 0.95rem;
+        }
+        .section {
+            margin-bottom: 2.5rem;
+        }
+        .section h2 {
+            font-size: 1.8rem;
+            color: #16213e;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .section h3 {
+            font-size: 1.3rem;
+            color: #1e293b;
+            margin: 1.5rem 0 0.75rem;
+        }
+        .code-block {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .tech-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+        .tech-tag {
+            background: #eff6ff;
+            color: #1e40af;
+            padding: 0.25rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .constraint-list, .feature-list {
+            list-style: none;
+            padding-left: 0;
+        }
+        .constraint-list li, .feature-list li {
+            padding: 0.5rem 0;
+            padding-left: 1.5rem;
+            position: relative;
+        }
+        .constraint-list li::before, .feature-list li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #16a34a;
+            font-weight: bold;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .status-box {
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 1rem;
+            border-left: 4px solid #6366f1;
+        }
+        .status-box.pass { border-left-color: #22c55e; }
+        .status-box.fail { border-left-color: #ef4444; }
+        .status-box.warning { border-left-color: #eab308; }
+        .status-box h4 {
+            color: #64748b;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            margin-bottom: 0.25rem;
+        }
+        .status-box .value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #1a1a2e;
+        }
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            color: #64748b;
+            font-size: 0.9rem;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 3rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DevSil</h1>
+        <p>Modular RTL-to-simulation EDA workbench</p>
+        <div>
+            <span class="badge license">Apache 2.0</span>
+            <span class="badge version">v0.1.0</span>
+            <span class="badge language">C++20</span>
+        </div>
+    </div>
+
+    <div class="nav-grid">
+        <a href="total-flow.html" class="nav-card">
+            <h2>Total Flow</h2>
+            <p>Complete end-to-end system diagram</p>
+        </a>
+        <a href="architecture.html" class="nav-card">
+            <h2>Architecture</h2>
+            <p>System architecture diagrams and component overview</p>
+        </a>
+        <a href="ir-reference.html" class="nav-card">
+            <h2>IR Reference</h2>
+            <p>Intermediate representation data structures</p>
+        </a>
+        <a href="pipeline.html" class="nav-card">
+            <h2>Pipeline</h2>
+            <p>Frontend → IR → Backend → Simulation flow</p>
+        </a>
+        <a href="build.html" class="nav-card">
+            <h2>Build & Install</h2>
+            <p>CMake configuration and dependency management</p>
+        </a>
+    </div>
+
+    <div class="section">
+        <h2>Overview</h2>
+        <p>DevSil is a modular electronics design automation (EDA) workbench that transforms
+        SystemVerilog RTL into cycle-accurate simulation results. The architecture follows
+        a clean pipeline: Frontend parses Verilog, IR represents the design, Backend emits
+        simulation code, and Runtime executes the simulation with VCD waveform output.</p>
+
+        <h3>Key Technologies</h3>
+        <div class="tech-list">
+            <span class="tech-tag">C++20</span>
+            <span class="tech-tag">CMake 3.22</span>
+            <span class="tech-tag">Slang (Apache 2.0)</span>
+            <span class="tech-tag">LLVM (Apache 2.0)</span>
+            <span class="tech-tag">GoogleTest</span>
+        </div>
+
+        <h3>Licensing Constraints</h3>
+        <p><strong>GPLv2 Boundary:</strong> Verilator is never linked into DevSil binaries.
+        It runs as an external process only via subprocess boundary.</p>
+        <ul class="constraint-list">
+            <li style="padding-left: 1rem;">No Verilator headers in DevSil source</li>
+            <li style="padding-left: 1rem;">Verilator API only via external process</li>
+            <li style="padding-left: 1rem;">Native engine is GPL-free alternative</li>
+        </ul>
+    </div>
+
+    <div class="section">
+        <h2>Architecture Layers</h2>
+        <div class="diagram-container">
+            <pre class="mermaid">
+graph TB
+    subgraph "CLI"
+        CLI[DevSil CLI]
+    end
+
+    subgraph "FRONTEND"
+        SLANG[Slang Frontend<br/>C++20]
+        STUB[Stub Frontend<br/>Fallback]
+        SLANG --> ADAPTER[adapter.h<br/>ISlangAdapter]
+    end
+
+    subgraph "IR"
+        IR_CORE[IR Core<br/>ir.h]
+        STMT[Stmt<br/>Procedural Blocks]
+        EXPR[Expr<br/>Expressions]
+        MOD[IRModule<br/>Hierarchy]
+    end
+
+    subgraph "COMPILER"
+        LLVM_BC[LLVM Backend<br/>C++20]
+        STUB_BC[Stub Backend<br/>Fallback]
+    end
+
+    subgraph "RUNTIME"
+        NATIVE[Native Engine<br/>Delta-cycle]
+        VERIL[Verilator Engine<br/>External Process]
+        VCD[VCD Writer<br/>Waveform]
+    end
+
+    CLI --> ADAPTER
+    ADAPTER --> IR_CORE
+    IR_CORE --> LLVM_BC
+    LLVM_BC --> NATIVE
+    LLVM_BC --> VCD
+    VERIL -.->|subprocess| VERIL
+
+    classDef layer fill:#f8fafc,stroke:#cbd5e1,stroke-width:2px;
+    class CLI,FRONTEND,IR,COMPILER,RUNTIME layer;
+    </pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Build Configuration</h2>
+        <h3>CMake Defines</h3>
+        <div class="code-block">
+<pre>DEV_SIL_FRONTEND_REAL   # Slang linked, real adapter active
+DEV_SIL_FRONTEND_STUB   # Slang unavailable, stub adapter used
+DEV_SIL_BACKEND_REAL    # LLVM found, real emitter active
+DEV_SIL_BACKEND_STUB    # LLVM unavailable, stub emitter used</pre>
+        </div>
+
+        <h3>Dependencies</h3>
+        <table style="width:100%;border-collapse:collapse;margin:1rem 0;">
+            <thead>
+                <tr style="background:#f8fafc;">
+                    <th style="padding:0.75rem;text-align:left;">Dependency</th>
+                    <th style="padding:0.75rem;text-align:left;">Version/Location</th>
+                    <th style="padding:0.75rem;text-align:left;">License</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">Slang</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">vcpkg slang:x64-linux</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">Apache 2.0</td></tr>
+                <tr><td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">LLVM</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">vcpkg llvm or llvm-dev</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">Apache 2.0</td></tr>
+                <tr><td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">GoogleTest</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">vendored third_party/googletest</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">BSD-3-Clause</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>Status</h2>
+        <div class="status-grid">
+            <div class="status-box pass">
+                <h4>Build Status</h4>
+                <div class="value">Clean</div>
+            </div>
+            <div class="status-box">
+                <h4>IR Contract</h4>
+                <div class="value">Preserved</div>
+            </div>
+            <div class="status-box">
+                <h4>Verilator Boundary</h4>
+                <div class="value">External</div>
+            </div>
+            <div class="status-box">
+                <h4>Test Coverage</h4>
+                <div class="value">See CI</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>Generated documentation for DevSil EDA workbench |
+        Apache 2.0 License | C++20 Codebase</p>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph Components["DevSil Component Map"]
+        direction TB
+
+        CLI["<b>CLI-ORCH-01</b><br/>CLI Orchestrator<br/><small>Python / Typer</small>"]
+        FS["<b>HDL-FRONTEND-01</b><br/>Frontend Adapter<br/><small>C++20 / Slang</small>"]
+        IR["<b>IR-CORE-01</b><br/>IR Layer<br/><small>C++20 / Custom IR</small>"]
+        CB["<b>COMP-BACKEND-01</b><br/>Compiler Backend<br/><small>C++20 / LLVM</small>"]
+        SR["<b>SIM-RUNTIME-01</b><br/>Simulation Runtime<br/><small>C++20 / Scheduler</small>"]
+        BC["<b>BUILD-CACHE-01</b><br/>Cache Service<br/><small>Rust / axum + sled</small>"]
+        BS["<b>BUILD-SVC-01</b><br/>Build Service<br/><small>C++20 / Graph + Jobs</small>"]
+        WG["<b>WAVEGEN-01</b><br/>Waveform Generator<br/><small>C++20 / VCD writer</small>"]
+        TF["<b>TEST-FRAME-01</b><br/>Test Framework<br/><small>Python / cocotb + pytest</small>"]
+        VC["Verilator Compat<br/><small>External process only<br/>GPLv2 boundary</small>"]
+    end
+
+    CLI -->|"commands + config"| BS
+    BS -->|"hash lookup"| BC
+    BS -->|"parse request"| FS
+    FS -->|"AST + errors"| IR
+    IR -->|"IR module"| CB
+    CB -->|"object / JIT symbols"| BC
+    BC -->|"hit: artifact path"| BS
+    BS -->|"binary + stimulus"| SR
+    SR -->|"signal events + timestamps"| WG
+    SR -->|"sim status + metrics"| BS
+    TF -->|"run testbench"| SR
+    TF -->|"pass/fail + coverage"| BS
+    BS -.->|"compatibility mode"| VC
+
+    style CLI fill:#e3f2fd,stroke:#1565c0,color:#000
+    style FS fill:#e8f5e9,stroke:#2e7d32,color:#000
+    style IR fill:#e8f5e9,stroke:#2e7d32,color:#000
+    style CB fill:#fff3e0,stroke:#e65100,color:#000
+    style SR fill:#fce4ec,stroke:#880e4f,color:#fff
+    style BC fill:#f3e5f5,stroke:#6a1b9a,color:#fff
+    style BS fill:#fff8e1,stroke:#f9a825,color:#000
+    style WG fill:#fce4ec,stroke:#880e4f,color:#fff
+    style TF fill:#e0f7fa,stroke:#00695c,color:#fff
+    style VC fill:#ffebee,stroke:#c62828,color:#fff

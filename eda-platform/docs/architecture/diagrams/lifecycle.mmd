@@ -1,0 +1,43 @@
+stateDiagram-v2
+    [*] --> Idle
+
+    Idle --> Parsing: devsil compile --sources *.sv
+    Parsing --> Elaborating: AST built successfully
+    Parsing --> Error: parse diagnostics present
+    Error --> Idle: user fixes source
+
+    Elaborating --> CachingCheck: module hierarchy built
+    CachingCheck --> Compiling: cache miss (any input changed)
+    CachingCheck --> Ready: cache hit (all inputs unchanged)
+    Compiling --> Linking: AOT native object produced
+    Linking --> Ready: linked successfully
+    Compiling --> Error: compilation failed
+
+    Ready --> Simulating: devsil sim --top top_module
+    Simulating --> WaveformCapturing: stimulus applied
+    Simulating --> Error: runtime exception / assertion failure
+    WaveformCapturing --> ResultsReady: simulation complete
+    ResultsReady --> Idle: return exit code + metrics
+
+    state Parsing {
+        [*] --> Lexing
+        Lexing --> Parsing_AST
+        Parsing_AST --> [*]: success
+        Parsing_AST --> [*]: error
+    }
+
+    state CachingCheck {
+        [*] --> ComputeHashes
+        ComputeHashes --> LookupCache
+        LookupCache --> [*]: hit → skip compile
+        LookupCache --> [*]: miss → compile
+    }
+
+    state Simulating {
+        [*] --> LoadBinary
+        LoadBinary --> ScheduleEvents
+        ScheduleEvents --> DeltaCycleStep
+        DeltaCycleStep --> ScheduleEvents: more events
+        DeltaCycleStep --> Stop: no more events
+        Stop --> [*]
+    }

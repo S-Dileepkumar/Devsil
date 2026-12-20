@@ -1,0 +1,50 @@
+flowchart TD
+    subgraph User["👤 User / CI Pipeline"]
+        CLI["Python CLI\n(Typer + JSON logs)"]
+    end
+
+    subgraph Orchestration["Orchestration Layer"]
+        BuildSvc["Build Service\nC++20: dependency graph + job scheduling"]
+        CacheSvc["Cache Service\nRust: axum + sled + RwLock\n(Unix domain socket)")"]
+    end
+
+    subgraph Compilation["Compilation Pipeline"]
+        Frontend["Frontend Adapter\nC++20: Slang wrapper\nParse SV → AST → Diagnostics"]
+        IRLayer["IR Layer\nC++20: Lightweight SV IR\nModule graphs, signals, procedures"]
+        CompilerBknd["Compiler Backend\nC++20: LLVM binding wrapper\nIR → Native object (AOT)"]
+    end
+
+    subgraph Execution["Execution & Output"]
+        Runtime["Simulation Runtime\nC++20: Event-driven delta-cycle scheduler"]
+        WaveGen["Waveform Generator\nC++20: VCD writer\nSignal events → .vcd files"]
+    end
+
+    subgraph Verification["Verification"]
+        TestFrame["Test Framework\nPython: cocotb + pytest\nAssertion checking, coverage stubs"]
+    end
+
+    subgraph External["External / Compatibility"]
+        VerilatorCompat["Verilator Compatibility Mode\nGPLv2 — subprocess only\nNever linked; stdin/stdout pipe"]
+    end
+
+    CLI -->|"devsil compile/sim/build"| BuildSvc
+    BuildSvc -->|"cache check (HTTP)"| CacheSvc
+    BuildSvc -->|"parse sources"| Frontend
+    Frontend -->|"AST + diagnostics"| IRLayer
+    IRLayer -->|"IR module"| CompilerBknd
+    CompilerBknd -->|"object files"| CacheSvc
+    CompilerBknd -->|"cache miss → recompile"| Frontend
+    CacheSvc -->|"artifact path"| BuildSvc
+    BuildSvc -->|"binary + stimulus"| Runtime
+    Runtime -->|"signal events"| WaveGen
+    Runtime -->|"results + metrics"| BuildSvc
+    TestFrame -->|"run testbench"| Runtime
+    TestFrame -->|"read VCD + stdout"| Runtime
+    BuildSvc -.-|"compatibility mode"| VerilatorCompat
+
+    style User fill:#e1f5fe,stroke:#01579b
+    style Orchestration fill:#fff3e0,stroke:#e65100
+    style Compilation fill:#e8f5e9,stroke:#1b5e20
+    style Execution fill:#fce4ec,stroke:#880e4f
+    style Verification fill:#f3e5f5,stroke:#4a148c
+    style External fill:#ffebee,stroke:#b71c1c

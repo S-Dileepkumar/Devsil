@@ -1,0 +1,78 @@
+# ==============================================================================
+# DevSil .gitignore — Keep only source code, build recipes, tests, and docs
+# ==============================================================================
+
+# Out-of-source & in-source CMake / Make build artifacts
+build/
+build_*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+DartConfiguration.tcl
+Makefile
+Testing/
+.cache_key
+devsil_cache_put.cmake
+dist/
+out/
+bin/
+lib/
+
+# Compiled objects, libraries, binaries, and dependency files
+*.o
+*.obj
+*.lo
+*.a
+*.la
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.d
+!third_party/sqlite/libsqlite3.a
+
+# Compiled test executables in tests/
+tests/*_test
+tests/dpi_test
+tests/tools/dump_ir
+
+# Third-party prebuilt artifacts, tarballs, and wrong/duplicate clones
+third_party/slang-build/
+third_party/slang-install/
+third_party/slang-lang-WRONG-not-sv-compiler/
+third_party/slang-master/
+third_party/stale-slang-lang-build/
+third_party/*.tar.gz
+third_party/*.zip
+
+# Tooling, environments, and secrets
+.venv/
+.vcpkg/
+.env
+.env.*
+.claude/
+.superpowers/
+
+# Large reference PDFs, knowledge bases, quarantine, logs, and temp files
+textbook_ref/
+Claude_EDA_DV_Knowledge_Base/
+graphify-out/
+_quarantine_*/
+AXI/
+logs/
+memory/
+rough
+*.log
+*.tmp
+*.bak
+*.bak-*
+*.vcd
+*.fst
+*.sqlite
+*.db
+*.pdf
+*.tar.gz
+*.zip

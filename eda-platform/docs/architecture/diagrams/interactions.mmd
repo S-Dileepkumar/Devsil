@@ -1,0 +1,55 @@
+flowchart TD
+    subgraph UserSteps["User Actions"]
+        U1["Developer runs\n`devsil compile`\nor `devsil sim`\nvia Python CLI"]
+    end
+
+    subgraph BuildSvcStage["Build Service Orchestrates"]
+        B1["Load project manifest\nScan source_files\nDetect changed content_hash"] --> B2["Query Cache Svc\nPOST /cache/get\ninput_hash + options_hash"]
+        B2 -->|"HIT"| B3["Return cached artifact path\nSkip compilation"]
+        B2 -->|"MISS"| B4["Create ENGINE_JOB\nenqueue parallel jobs"]
+        B4 --> B5["Execute dependency graph\nParse → Elaborate → Compile"]
+    end
+
+    subgraph FrontendStage["Frontend Adapter Parses"]
+        B6["Invoke Slang Compilation\nslang::ast::Compilation::create"]
+        B6 --> B7["Emit diagnostics\nmap to DIAGNOSTIC rows"]
+        B7 --> B8["Produce IR module\nmodule_graph, signal_map"]
+    end
+
+    subgraph CompilerStage["Compiler Backend Emit"]
+        C1["Translate IR to LLVM IR\nApply optimization pass\n(opt_level from BUILD_CONFIG)"]
+        C1 --> C2["Generate native object file\n.emit_object()"]
+        C2 --> C3["Serialize IR blob for cache"]
+        C3 --> C4["PUT /cache/push\nir_serialization + object_path"]
+    end
+
+    subgraph RuntimeStage["Simulation Runtime Executes"]
+        R1["Load compiled binary\nMap signals by hierarchical_name"]
+        R1 --> R2["Inject stimulus\ninitial blocks + testbench drives"]
+        R2 --> R3["Delta-cycle event loop\nmin-heap scheduler\nActive→Event→NBA→Restart"]
+        R3 --> R4["Capture waveform events\nWrite to VCD via WaveGen"]
+        R4 --> R5["Report metrics\ntotal_events, delta_cycles,\nwall_clock_ms, final_time_ns"]
+    end
+
+    subgraph OutputStage["Output & Verification"]
+        W1["VCD file written\npath from SIMULATION_CONFIG"]
+        T1["Test framework spawns cocotb\npytest discovers test cases"]
+        T1 --> T2["Read VCD + stdout\nAssert expected waveforms"]
+        T2 --> T3["Store TEST_RUN results"]
+    end
+
+    U1 --> B1
+    B3 --> R1
+    B5 --> B6
+    B6 --> B7 --> B8 --> C1
+    C4 --> R1
+    R5 --> W1
+    R5 --> T1
+    T3 -.->|"summary"| U1
+
+    style UserSteps fill:#e1f5fe,stroke:#01579b
+    style BuildSvcStage fill:#fff3e0,stroke:#e65100
+    style FrontendStage fill:#e8f5e9,stroke:#1b5e20
+    style CompilerStage fill:#fce4ec,stroke:#880e4f
+    style RuntimeStage fill:#f3e5f5,stroke:#4a148c
+    style OutputStage fill:#e0f7fa,stroke:#006064

@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="DevSil - Complete End-to-End Flow Chart">
+    <title>DevSil - Total Flow</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 100%);
+            color: white;
+            border-radius: 12px;
+        }
+        .header h1 {
+            font-size: 2.8rem;
+            margin-bottom: 0.5rem;
+        }
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.95;
+        }
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-top: 1rem;
+        }
+        .badge.license { background: #dc2626; color: white; }
+        .badge.version { background: #16a34a; color: white; }
+        .badge.language { background: #ea580c; color: white; }
+        .section {
+            margin-bottom: 2.5rem;
+        }
+        .section h2 {
+            font-size: 1.8rem;
+            color: #16213e;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .diagram-box {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 2rem;
+        }
+        .code-block {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .tech-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+        .tech-tag {
+            background: #eff6ff;
+            color: #1e40af;
+            padding: 0.25rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .constraint-list, .feature-list {
+            list-style: none;
+            padding-left: 0;
+        }
+        .constraint-list li, .feature-list li {
+            padding: 0.5rem 0;
+            padding-left: 1.5rem;
+            position: relative;
+        }
+        .constraint-list li::before, .feature-list li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #16a34a;
+            font-weight: bold;
+        }
+        .layer-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .layer-box {
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 1rem;
+            border-left: 4px solid #6366f1;
+        }
+        .layer-box h4 { font-size: 0.9rem; color: #64748b; margin-bottom: 0.5rem; }
+        .layer-box ul { font-size: 0.85rem; color: #475569; list-style: none; padding-left: 0; }
+        .layer-box li { padding: 0.25rem 0; }
+        .gpl-boundary {
+            background: #fef2f2;
+            border: 2px dashed #dc2626;
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 1rem 0;
+        }
+        .gpl-boundary-title {
+            color: #dc2626;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        .gpl-boundary-content {
+            color: #7a1616;
+            font-size: 0.9rem;
+        }
+        .factory-pattern {
+            background: #f0f7ff;
+            border-left: 4px solid #3b82f6;
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            color: #64748b;
+            font-size: 0.9rem;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 3rem;
+        }
+        a { color: #6366f1; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .interface-card {
+            background: white;
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 0.5rem 0;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+        .interface-card code {
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            background: #f8fafc;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .file-path {
+            color: #64748b;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DevSil Total Flow</h1>
+        <p>Complete end-to-end system diagram showing all components and interfaces</p>
+        <div>
+            <span class="badge license">Apache 2.0</span>
+            <span class="badge version">v0.1.0</span>
+            <span class="badge language">C++20</span>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Complete System Flow</h2>
+        <div class="diagram-box">
+            <pre class="mermaid">
+graph TD
+    %% Source Layer
+    A1[SV File<br/><i>SystemVerilog RTL</i>]
+
+    %% CLI Layer
+    CLI[DevSil CLI<br/><i>src/main.cpp</i>]
+
+    %% Frontend Layer (Real & Stub)
+    subgraph FRONTEND["Frontend Layer"]
+        direction TB
+        SLANG[Slang Frontend<br/><i>src/frontend/slang_adapter.cc</i><br/><code>DEV_SIL_FRONTEND_REAL</code>]
+        STUB_F[Stub Frontend<br/><i>src/frontend/stub_frontend.cc</i><br/><code>DEV_SIL_FRONTEND_STUB</code>]
+    end
+
+    %% Adapter Interface
+    ADAPTER_IF[ISlangAdapter<br/><i>src/frontend/adapter.h</i>]
+
+    %% IR Layer
+    subgraph IR_LAYER["IR Layer"]
+        CU[<b>CompileUnit</b><br/><i>src/core/ir.h</i><br/>ID, modules, diagnostics]
+        MOD[<b>IRModule</b><br/>Name, ports, signals,<br/>procedural blocks, instances]
+        STMT [<b>Stmt</b><br/>Assign, NBA, If, Block]
+        EXPR [<b>Expr</b><br/>Const, VarRef, Unary, Binary]
+        SDEF[SignalDef<br/>PortDef<br/>ParameterDef]
+    end
+
+    %% Analysis Layer
+    subgraph ANALYZER["Analysis Layer"]
+        ANALYSIS[Structural Analysis<br/><i>src/core/analysis.cc</i>]
+        AR[AnalysisReport<br/>duplicate_signals<br/>orphan_signals<br/>unbound_instance_ports]
+    end
+
+    %% Backend Layer (Real & Stub)
+    subgraph BACKEND["Backend Layer"]
+        LLVM_BC[LLVM Backend<br/><i>src/compiler/llvm_emitter.cc</i><br/><code>DEV_SIL_BACKEND_REAL</code>]
+        STUB_BC[Stub Backend<br/><i>src/compiler/stub_backend.cc</br/><code>DEV_SIL_BACKEND_STUB</code>]
+    end
+
+    %% Backend Interface
+    BACKEND_IF[IBackendEmitter<br/><i>src/compiler/backend.h</i>]
+
+    %% Compile Types
+    CREQ[CompileRequest<br/>IR, Options, Workdir]
+    CRESP[CompileResponse<br/>Status, Object/so files, Diagnostics]
+
+    %% Runtime Layer
+    subgraph RUNTIME["Runtime Layer"]
+        NATIVE[Native Engine<br/><i>src/runtime/native_engine.cc</i><br/><b>GPL-Free</b><br/><code>create_native_simulator</code>]
+        VCD_WR[VCD Writer<br/><i>src/runtime/vcd_writer.cc</i><br/><code>create_vcd_writer</code>]
+    end
+
+    %% Verilator Boundary Box (GPL)
+    subgraph VERILATOR["Verilator External Process<br/><b><font color='#dc2626'>GPLv2 Boundary</font></b>"]
+        style VERILATOR fill:#fff5f5,stroke:#dc2626,stroke-width:2px
+        VERIL[Verilator Engine<br/><i>src/runtime/verilator_engine.cc</i><br/><code>create_verilator_simulator</code><br/>External process via subprocess]
+    end
+
+    %% Engine Interface
+    ENG_IF[ISimulationEngine<br/><i>src/runtime/engine.h</i>]
+
+    %% Waveform Interface
+    WAVE_IF[IWaveformWriter<br/><i>src/runtime/waveform.h</i>]
+
+    %% Sim Types
+    SIMC[SimConfig<br/>duration, top_module, clock_port<br/>sim_backend]
+    SIMR[SimResult<br/>Status, VCD path, Events, Cycles]
+
+    %% Connections - External flow
+    A1 --> CLI
+    CLI --> ADAPTER_IF
+    ADAPTER_IF --> FRONTEND
+
+    %% Frontend to Adapter
+    SLANG -.->|linked| ADAPTER_IF
+    STUB_F -.->|stub| ADAPTER_IF
+
+    %% Adapter to IR
+    ADAPTER_IF --> IR_LAYER
+
+    %% IR Analysis
+    IR_LAYER --> ANALYZER
+    ANALYZER --> AR
+
+    %% IR to Backend
+    IR_LAYER --> BACKEND_IF
+    BACKEND_IF --> BACKEND
+
+    %% Backend to Runtime
+    BACKEND_IF --> RUNTIME
+
+    %% Runtime flow
+    RUNTIME --> ENG_IF
+    ENG_IF --> NATIVE
+    ENG_IF --> VERIL
+    ENG_IF --> VCD_WR
+
+    %% Verilator External Process
+    VERIL -.->|subprocess| VERIL_TOOL[verilator<br/><i>External Binary</i><br/><b>GPLv2</b>]
+    VERIL_TOOL -.->|compiled model| SIM_PROC[sim<br/><i>Native Process</i><br/><b>GPLv2</b>]
+    SIM_PROC -.->|generates| VCD_FILE[VCD File<br/><i>output.vcd</i>]
+    VCD_FILE -.-> VCD_WR
+
+    %% Labels for Factory Functions
+    F1[<b>Factory Functions</b><br/><code>create_adapter()</code><br/><code>create_backend()</code><br/><code>create_simulator()</code><br/><code>create_vcd_writer()</code><br/><code>create_native_simulator()</code><br/><code>create_verilator_simulator()</code>]
+
+    %% Styling
+    classDef layer fill:#f8fafc,stroke:#cbd5e1,stroke-width:2px
+    classDef external fill:#fff5f5,stroke:#dc2626,stroke-width:2px,dashArray:5 5
+    classDef gplBoundary fill:#fef2f2,stroke:#dc2626,stroke-width:3px
+    classDef interface fill:#eff6ff,stroke:#3b82f6,stroke-width:1.5px
+    classDef factory fill:#fff7ed,stroke:#f59e0b,stroke-width:1.5px
+
+    class FRONTEND,IR_LAYER,ANALYZER,BACKEND,RUNTIME layer
+    class VERILATOR gplBoundary
+    class ADAPTER_IF,BACKEND_IF,ENG_IF,WAVE_IF interface
+    class F1 factory
+
+    %% GPL Boundary Annotation
+    style VERILATOR text-color:#7a1616
+</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>GPL License Boundary</h2>
+        <div class="gpl-boundary">
+            <div class="gpl-boundary-title">GPLv2 Verilator Boundary</div>
+            <div class="gpl-boundary-content">
+                <p><strong>DevSil maintains a strict GPL firewall:</strong></p>
+                <ul style="margin-left:1.5rem;margin-top:0.5rem;">
+                    <li>Verilator is invoked as an <b>external process</b> via <code>std::system()</code></li>
+                    <li><b>No Verilator headers</b> are included in DevSil source code</li>
+                    <li><b>No Verilator objects</b> are linked into DevSil binaries</li>
+                    <li>The native engine provides a GPL-free alternative for simulation</li>
+                    <li>VCD output is generated by both engines for waveform viewing</li>
+                </ul>
+                <p><strong>External process flow:</strong> CLI → Verilator Engine → <code>verilator --cc</code> → g++ compilation → <code>./sim</code> → VCD output</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Component Overview by Layer</h2>
+        <div class="layer-grid">
+            <div class="layer-box">
+                <h4>Frontend</h4>
+                <ul>
+                    <li><code>src/frontend/adapter.h</code> - ISlangAdapter interface</li>
+                    <li><code>src/frontend/slang_adapter.cc</code> - Real Slang parser</li>
+                    <li><code>src/frontend/stub_frontend.cc</code> - Stub fallback</li>
+                    <li>Called by CLI for SV parsing</li>
+                </ul>
+            </div>
+            <div class="layer-box">
+                <h4>IR Layer</h4>
+                <ul>
+                    <li><code>src/core/ir.h</code> - Core IR structures</li>
+                    <li>CompileUnit, IRModule, SignalDef, Stmt, Expr</li>
+                    <li>Move-only semantics (no copy)</li>
+                    <li>Content-addressed IDs (UUID v4)</li>
+                </ul>
+            </div>
+            <div class="layer-box">
+                <h4>Analysis</h4>
+                <ul>
+                    <li><code>src/core/analysis.cc</code> - Structural analysis</li>
+                    <li>Duplicate signal detection</li>
+                    <li>Orphan signal identification</li>
+                    <li>Unbound port detection</li>
+                </ul>
+            </div>
+            <div class="layer-box">
+                <h4>Backend</h4>
+                <ul>
+                    <li><code>src/compiler/backend.h</code> - IBackendEmitter interface</li>
+                    <li><code>src/compiler/llvm_emitter.cc</code> - LLVM codegen</li>
+                    <li><code>src/compiler/stub_backend.cc</code> - Stub fallback</li>
+                    <li>Outputs object files and shared libraries</li>
+                </ul>
+            </div>
+            <div class="layer-box">
+                <h4>Runtime</h4>
+                <ul>
+                    <li><code>src/runtime/engine.h</code> - ISimulationEngine interface</li>
+                    <li><code>src/runtime/native_engine.cc</code> - In-process simulator</li>
+                    <li><code>src/runtime/verilator_engine.cc</code> - External process</li>
+                    <li><code>src/runtime/waveform.h</code> - IWaveformWriter interface</li>
+                    <li><code>src/runtime/vcd_writer.cc</code> - VCD emission</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Interface Definitions</h2>
+        <div class="diagram-box">
+            <h3>Frontend Interface (ISlangAdapter)</h3>
+            <div class="interface-card">
+                <code>src/frontend/adapter.h</code><br/>
+                <pre>
+struct ISlangAdapter {
+    virtual ~ISlangAdapter() = default;
+    virtual ir::CompileUnit parse(
+        const std::vector<std::string>& source_files,
+        const std::vector<std::string>& include_paths = {},
+        const std::vector<std::string>& defines = {}
+    ) = 0;
+    virtual std::string get_version() const = 0;
+};
+std::unique_ptr<ISlangAdapter> create_adapter();</pre>
+            </div>
+
+            <h3>Backend Interface (IBackendEmitter)</h3>
+            <div class="interface-card">
+                <code>src/compiler/backend.h</code><br/>
+                <pre>
+struct CompileOptions {
+    std::string target_triple = "x86_64-pc-linux-gnu";
+    int opt_level = 1;
+    std::string mode = "quick";
+    bool enable_debug = false;
+};
+
+struct CompileRequest { ir::CompileUnit ir; CompileOptions options; };
+struct CompileResponse { Status status; std::string object_file, so_file; };
+
+class IBackendEmitter {
+    virtual ~IBackendEmitter() = default;
+    virtual CompileResponse compile(const CompileRequest& req) = 0;
+    virtual std::string get_backend_name() const = 0;
+};
+std::unique_ptr<IBackendEmitter> create_backend();</pre>
+            </div>
+
+            <h3>Simulation Interface (ISimulationEngine)</h3>
+            <div class="interface-card">
+                <code>src/runtime/engine.h</code><br/>
+                <pre>
+struct SimConfig {
+    uint64_t sim_duration_ns = 1000;
+    std::string source_file;
+    std::string top_module;
+    std::string clock_port;
+    std::string sim_backend;  // "native" or "verilator"
+};
+
+struct SimResult {
+    enum class Status { Pass, Fail, Error, Timeout, InfiniteLoop };
+    Status status;
+    uint64_t final_time_ns;
+    size_t total_events_processed;
+    size_t delta_cycles_exercised;
+    std::string vcd_path;
+};
+
+class ISimulationEngine {
+    virtual void initialize(ir::CompileUnit& unit, const std::string& top) = 0;
+    virtual void load_binary(const std::string& so_path) = 0;
+    virtual SimResult run(const SimConfig& config) = 0;
+    virtual void stop() = 0;
+};
+
+std::unique_ptr&lt;ISimulationEngine&gt; create_simulator();
+std::unique_ptr&lt;ISimulationEngine&gt; create_native_simulator(IWaveformWriter* = nullptr);
+std::unique_ptr&lt;ISimulationEngine&gt; create_verilator_simulator(IWaveformWriter* = nullptr);</pre>
+            </div>
+
+            <h3>Waveform Interface (IWaveformWriter)</h3>
+            <div class="interface-card">
+                <code>src/runtime/waveform.h</code><br/>
+                <pre>
+struct WaveformEvent {
+    uint64_t timestamp_ns = 0;
+    std::string signal_hierarchical_name;
+    std::string value;
+};
+
+class IWaveformWriter {
+    virtual bool open(const std::string& filepath) = 0;
+    virtual void write_header(const std::vector&lt;std::string&gt;& signal_decls) = 0;
+    virtual void write_event(const WaveformEvent&amp; event) = 0;
+    virtual void write_events(const std::vector&lt;WaveformEvent&gt;&amp; events) = 0;
+    virtual bool close() = 0;
+};
+std::unique_ptr&lt;IWaveformWriter&gt; create_vcd_writer();</pre>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Factory Pattern Selection</h2>
+        <div class="diagram-box">
+            <pre class="mermaid">
+graph LR
+    subgraph "Factory Selection"
+        A[create_adapter()] -->|Slang found| B[SlangAdapter<br/><code>DEV_SIL_FRONTEND_REAL</code>]
+        A -->|Slang not found| C[StubAdapter<br/><code>DEV_SIL_FRONTEND_STUB</code>]
+        D[create_backend()] -->|LLVM found| E[LLVM Emitter<br/><code>DEV_SIL_BACKEND_REAL</code>]
+        D -->|LLVM not found| F[Stub Emitter<br/><code>DEV_SIL_BACKEND_STUB</code>]
+        G[create_simulator()] --> H[SimulatorEngine<br/>(stub)]
+    end
+
+    subgraph "Engine Factory"
+        I[create_native_simulator] --> J[NativeSimEngine<br/><b>GPL-Free</b>]
+        K[create_verilator_simulator] --> L[VerilatorEngine<br/><b>External Process</b>]
+    end
+
+    classDef stub fill:#f8fafc,stroke:#cbd5e1
+    classDef real fill:#e0f2fe,stroke:#0284c7
+    classDef gplBoundary fill:#fef2f2,stroke:#dc2626
+    class B,E,J real
+    class C,F,H stub
+    class L gplBoundary
+</pre>
+        </div>
+
+        <h3>CMake Build Defines</h3>
+        <div class="code-block">
+            DEV_SIL_FRONTEND_REAL   # Slang linked, real adapter active
+            DEV_SIL_FRONTEND_STUB   # Slang unavailable, stub adapter used
+            DEV_SIL_BACKEND_REAL    # LLVM found, real emitter active
+            DEV_SIL_BACKEND_STUB    # LLVM unavailable, stub emitter used
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Execution Flow Diagram</h2>
+        <div class="diagram-box">
+            <pre class="mermaid">
+graph LR
+    subgraph "CLI Mode"
+        A1[Input: SV file] --> B1[Parse SV via ISlangAdapter]
+        B1 --> C1[Build CompileUnit]
+        C1 --> D1[Run Analysis]
+        D1 --> E1[Print RTL Report]
+        E1 --> F1[Return exit 0]
+    end
+
+    subgraph "Simulation Mode (--sim)"
+        A2[Input: SV file] --> B2[Parse SV via ISlangAdapter]
+        B2 --> C2[Build CompileUnit]
+        C2 --> D2[Select Engine]
+        D2 -->|native| E2a[Native Engine]
+        D2 -->|verilator| E2b[Verilator Engine]
+        E2a --> F2[VCD Writer]
+        E2b --> F2
+        E2a --> G2[Run Simulation]
+        E2b -.->|external| G2
+        F2 --> H2[Write VCD]
+        G2 --> I2[Return Results]
+    end
+
+    style E2b stroke:#dc2626,stroke-width:3px
+</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Data Flow Summary</h2>
+        <table style="width:100%;border-collapse:collapse;margin:1rem 0;">
+            <thead>
+                <tr style="background:#f8fafc;">
+                    <th style="padding:0.75rem;text-align:left;">Stage</th>
+                    <th style="padding:0.75rem;text-align:left;">Source File</th>
+                    <th style="padding:0.75rem;text-align:left;">Interface</th>
+                    <th style="padding:0.75rem;text-align:left;">Output</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">CLI</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>src/main.cpp</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">CLI args</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">dispatch or report</td>
+                </tr>
+                <tr><td>Frontend</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>slang_adapter.cc<br/>stub_frontend.cc</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>ISlangAdapter</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>CompileUnit</code></td>
+                </tr>
+                <tr><td>IR</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>src/core/ir.h</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">CompileUnit, IRModule</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;">signal/statement graph</td>
+                </tr>
+                <tr><td>Analysis</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>analysis.cc</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>analyze()</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>AnalysisReport</code></td>
+                </tr>
+                <tr><td>Backend</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>llvm_emitter.cc<br/>stub_backend.cc</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>IBackendEmitter</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>CompileResponse</code></td>
+                </tr>
+                <tr><td>Runtime</td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>native_engine.cc<br/>verilator_engine.cc</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>ISimulationEngine</code></td>
+                    <td style="padding:0.75rem;border-bottom:1px solid #e2e8f0;"><code>SimResult</code></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>Dependencies & Licenses</h2>
+        <div class="layer-grid">
+            <div class="layer-box">
+                <h4>GPL-Free</h4>
+                <ul>
+                    <li>Slang (Apache 2.0)</li>
+                    <li>LLVM (Apache 2.0)</li>
+                    <li>GoogleTest (BSD-3-Clause)</li>
+                    <li>Native Engine (in-process)</li>
+                </ul>
+            </div>
+            <div class="layer-box">
+                <h4>GPLv2 (External)</h4>
+                <ul>
+                    <li>Verilator simulator</li>
+                    <li>External process boundary only</li>
+                    <li>No linking into DevSil binaries</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p><a href="README.html">Back to Index</a> | DevSil EDA Workbench Total Flow</p>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            }
+        });
+    </script>
+</body>
+</html>

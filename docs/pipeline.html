@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevSil Pipeline Documentation</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #065f46 0%, #0f766e 100%);
+            color: white;
+            border-radius: 12px;
+        }
+        .header h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .header p { font-size: 1.1rem; opacity: 0.9; margin-top: 0.5rem; }
+        .section { margin-bottom: 2.5rem; }
+        .section h2 { font-size: 1.8rem; color: #16213e; margin-bottom: 1rem; }
+        .step-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 2rem;
+            border-left: 4px solid #6366f1;
+        }
+        .step-card.stage1 { border-left-color: #3b82f6; }
+        .step-card.stage2 { border-left-color: #10b981; }
+        .step-card.stage3 { border-left-color: #f59e0b; }
+        .step-card.stage4 { border-left-color: #8b5cf6; }
+        .step-number {
+            display: inline-block;
+            width: 2rem;
+            height: 2rem;
+            background: #6366f1;
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 2rem;
+            font-weight: bold;
+            margin-right: 1rem;
+        }
+        .step-title { font-size: 1.4rem; font-weight: 600; margin-bottom: 1rem; }
+        .callout {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .status-box {
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+        }
+        .status-box h4 { font-size: 0.8rem; color: #64748b; margin-bottom: 0.25rem; }
+        .status-box .status { font-size: 1.5rem; font-weight: bold; }
+        .status-box.pass .status { color: #16a34a; }
+        .status-box.fail .status { color: #ef4444; }
+        .code-block {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            color: #64748b;
+            font-size: 0.9rem;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 3rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DevSil Pipeline</h1>
+        <p>Frontend → IR → Backend → Simulation Flow</p>
+        <p>v0.1.0 | T-005, T-007 Phases 1-4</p>
+    </div>
+
+    <div class="section">
+        <h2>Pipeline Overview</h2>
+        <pre class="mermaid">
+graph LR
+    A[Source<br/>SystemVerilog] --> B[Frontend<br/>Slash Adapter]
+    B --> C[IR Unit<br/>CompileUnit]
+    C --> D[Analysis<br/>Structural Check]
+    D --> E[Backend<br/>LLVM Emitter]
+    E --> F[Native Engine<br/>Delta-cycle]
+    F --> G[VCD Writer<br/>Waveform]
+    F --> H[Simulation<br/>Results]
+
+    classDef stage fill:#f8fafc,stroke:#cbd5e1,stroke-width:2px;
+    class A,B,C,D,E,F,G,H stage;
+
+    style A fill:#3b82f6,color:white
+    style B fill:#10b981,color:white
+    style C fill:#f59e0b,color:white
+    style D fill:#8b5cf6,color:white
+    style E fill:#ef4444,color:white
+    style F fill:#eab308,color:white
+    style G fill:#22c55e,color:white
+    style H fill:#86efac,color:white
+    </pre>
+    </div>
+
+    <div class="section">
+        <h2>Status Matrix</h2>
+        <div class="status-grid">
+            <div class="status-box pass">
+                <h4>Slang Frontend</h4>
+                <div class="status">✓</div>
+            </div>
+            <div class="status-box pass">
+                <h4>IR Layer</h4>
+                <div class="status">✓</div>
+            </div>
+            <div class="status-box pass">
+                <h4>LLVM Backend</h4>
+                <div class="status">✓</div>
+            </div>
+            <div class="status-box pass">
+                <h4>Native Engine</h4>
+                <div class="status">✓</div>
+            </div>
+            <div class="status-box pass">
+                <h4>Verilator Engine</h4>
+                <div class="status">✓</div>
+            </div>
+            <div class="status-box pass">
+                <h4>VCD Writer</h4>
+                <div class="status">✓</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Stage 1: Frontend (Slang Adapter)</h2>
+        <div class="step-card stage1">
+            <div class="step-header">
+                <span class="step-number">1</span>
+                <span class="step-title">Parse SystemVerilog → IR</span>
+            </div>
+            <p><strong>Component:</strong> <code>src/frontend/slang_adapter.cc</code> or <code>stub_frontend.cc</code></p>
+            <p><strong>Interface:</strong> <code>src/frontend/adapter.h::ISlangAdapter</code></p>
+
+            <h3>Key Operations</h3>
+            <ul>
+                <li><code>parse()</code> - Parse SV sources, return CompileUnit</li>
+                <li><code>get_version()</code> - Return Slang version string</li>
+                <li>Slang API calls: <code>parseCommandLine</code>, <code>processOptions</code>, <code>parseAllSources</code>, <code>createCompilation</code>, <code>runFullCompilation</code></li>
+            </ul>
+
+            <div class="callout">
+                <strong>CMake Defines:</strong>
+                <ul style="margin-top:0.5rem;margin-left:1rem;">
+                    <li><code>DEV_SIL_FRONTEND_REAL</code> - Slang available, use real adapter</li>
+                    <li><code>DEV_SIL_FRONTEND_STUB</code> - Slang unavailable, use stub</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>Factory Pattern</h3>
+            <pre class="code-block">std::unique_ptr&lt;ISlangAdapter&gt; create_adapter();
+// Returns real SlangAdapter when slang_found, else StubFrontend</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Stage 2: IR Layer</h2>
+        <div class="step-card stage2">
+            <div class="step-header">
+                <span class="step-number">2</span>
+                <span class="step-title">CompileUnit Structure</span>
+            </div>
+            <p><strong>Header:</strong> <code>src/core/ir.h</code></p>
+            <p><strong>Key Types:</strong> CompileUnit, IRModule, SignalDef, Stmt, Expr</p>
+
+            <h3>Data Flow</h3>
+            <pre class="code-block">// Parse → CompileUnit
+auto unit = parser->parse({sv_path});
+// unit.id = content-addressed hash
+// unit.modules = name → IRModule map
+// unit.diagnostics = errors/warnings</pre>
+        </div>
+
+        <div class="section">
+            <h3>Hierarchy Traversal</h3>
+            <pre class="code-block">void traverse_depth_first(
+    const IRModule& root,
+    const ModuleVisitor& visit
+) {
+    visit(root);
+    for (const auto& [name, child] : root.child_modules) {
+        if (child)
+            traverse_depth_first(*child, visit);
+    }
+}</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Stage 3: Analysis</h2>
+        <div class="step-card stage3">
+            <div class="step-header">
+                <span class="step-number">3</span>
+                <span class="step-title">Structural Analysis</span>
+            </div>
+            <p><strong>Header:</strong> <code>src/core/analysis.h</code></p>
+            <p><strong>Source:</strong> <code>src/core/analysis.cc</code></p>
+
+            <h3>Analysis Report</h3>
+            <pre class="code-block">struct AnalysisReport {
+    int duplicate_signals = 0;
+    vector&lt;string&gt; orphan_signals;      // declared but unreferenced
+    int unbound_instance_ports = 0;       // port bindings with empty value
+    int total_modules = 0;
+};</pre>
+
+            <h3>Validations Performed</h3>
+            <ul>
+                <li>Duplicate signal detection</li>
+                <li>Orphan signal identification</li>
+                <li>Unbound port detection</li>
+                <li>Module count statistics</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Stage 4: Backend (LLVM Emitter)</h2>
+        <div class="step-card stage4">
+            <div class="step-header">
+                <span class="step-number">4</span>
+                <span class="step-title">IR → Object Code</span>
+            </div>
+            <p><strong>Header:</strong> <code>src/compiler/backend.h</code></p>
+            <p><strong>Source:</strong> <code>src/compiler/llvm_emitter.cc</code></p>
+
+            <h3>Types</h3>
+            <pre class="code-block">struct CompileOptions {
+    string target_triple = "x86_64-pc-linux-gnu";
+    int opt_level = 1;
+    string mode = "quick";
+    bool enable_debug = false;
+};
+
+struct CompileResponse {
+    enum class Status { Success, Failed, CacheHit, NotImplemented };
+    Status status;
+    string object_file;
+    string so_file;
+    vector&lt;Diagnostic&gt; diagnostics;
+};</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Stage 5: Runtime (Simulation Engine)</h2>
+        <div class="step-card">
+            <div class="step-header">
+                <span class="step-number">5</span>
+                <span class="step-title">Delta-Cycle Scheduler</span>
+            </div>
+            <p><strong>Header:</strong> <code>src/runtime/engine.h</code></p>
+
+            <h3>Engine Factory</h3>
+            <pre class="code-block">// Native engine (in-process, GPL-free)
+std::unique_ptr&lt;ISimulationEngine&gt; engine =
+    runtime::create_native_simulator(vcd_writer.get());
+
+// Verilator engine (external process, GPL boundary)
+std::unique_ptr&lt;ISimulationEngine&gt; engine =
+    runtime::create_verilator_simulator(vcd_writer.get());</pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>CLI Usage</h2>
+        <pre class="code-block">Usage: devsil &lt;sv_file&gt; [--sim native|verilator] [--top &lt;module&gt;] [&lt;duration&gt;]
+
+  No --sim flag: prints RTL intelligence report (report-only mode)
+  --sim native:    run native in-process simulation
+  --sim verilator: run Verilator external-process simulation
+  --top:           top module name (default: auto-detected)
+  --duration:      simulation duration in ns (default: 1000)</pre>
+    </div>
+
+    <div class="footer">
+        <p>DevSil EDA Workbench Pipeline Documentation | v0.1.0</p>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' }
+        });
+    </script>
+</body>
+</html>

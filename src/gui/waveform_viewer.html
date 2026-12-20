@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>DevSil Waveform Viewer — T-015</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { --bg:#fafafa; --fg:#111; --muted:#666; --accent:#0066cc; --sel:#0066cc20; --border:#ddd; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#e0e0e0; --muted:#888; --accent:#3399ff; --sel:#0066cc30; --border:#333; } }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 12px; line-height: 1.4; }
+    .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .file-input { display: none; }
+    .btn { padding: 6px 12px; font-size: 13px; cursor: pointer; border: 1px solid var(--border); background: #fff; color: var(--fg); border-radius: 4px; }
+    .btn:hover { background: #f5f5f5; }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .panel { border: 1px solid var(--border); background: var(--bg); margin-top: 12px; max-height: 500px; overflow: hidden; }
+    .panel-header { padding: 8px 12px; background: #f8f8f8; font-weight: 600; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .sig-list { height: 400px; overflow-y: auto; padding: 4px; }
+    .sig-item { padding: 3px 6px; font-size: 12px; cursor: pointer; border-radius: 3px; margin: 1px 0; }
+    .sig-item:hover { background: var(--sel); }
+    .sig-item.selected { background: var(--accent); color: #fff; }
+    .canvas-wrapper { position: relative; height: 500px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .status { padding: 8px 12px; background: #e8e8e8; margin-top: 8px; font-size: 12px; }
+    .controls { padding: 8px 12px; background: #f8f8f8; font-size: 12px; }
+    .ctrl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <input type="file" class="file-input" id="fileInput" accept=".vcd,.sv,*.sv">
+    <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Load VCD</button>
+    <button class="btn" onclick="clearCanvas()">Clear</button>
+    <span id="status" class="status">No waveform loaded</span>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span>Signals</span>
+      <span>Actions</span>
+    </div>
+    <div class="sig-list" id="sigList">
+      <div style="color: var(--muted); font-size: 11px; padding: 8px;">
+        Load a VCD file to display signals
+      </div>
+    </div>
+  </div>
+
+  <div class="canvas-wrapper">
+    <canvas id="waveCanvas" width="800" height="500"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-row">
+      <span id="sigCount">0 signals</span>
+      <span id="zoomVal">zoom: 1x</span>
+    </div>
+    <div class="ctrl-row">
+      <button class="btn" onclick="resetView()">Reset view</button>
+    </div>
+  </div>
+
+  <script>
+    let vcdData = null;
+    let signals = [];
+    let selectedSig = null;
+    let zoom = 1;
+    let canvasWidth = 800;
+    let canvasHeight = 500;
+
+    const sigList = document.getElementById('sigList');
+    const waveCanvas = document.getElementById('waveCanvas');
+    const ctx = waveCanvas.getContext('2d');
+    const status = document.getElementById('status');
+    const sigCount = document.getElementById('sigCount');
+    const zoomVal = document.getElementById('zoomVal');
+
+    // Resize canvas
+    function resizeCanvas() {
+      canvasWidth = waveCanvas.offsetWidth;
+      canvasHeight = waveCanvas.offsetHeight;
+      waveCanvas.width = canvasWidth * window.devicePixelRatio || 800;
+      waveCanvas.height = canvasHeight * window.devicePixelRatio || 500;
+      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+      render();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Parse VCD file content
+    function parseVcd(content) {
+      const lines = content.split('\n');
+      const signals = {};
+      const timeSteps = [];
+      let scope = '';
+      let varDefinitions = [];
+      let currentTime = 0;
+      let definedVars = new Set();
+
+      // First pass: collect $var definitions and $upscope/$scope
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        // $scope block
+        const scopeMatch = line.match(/^\$scope\s+(\S+)/);
+        if (scopeMatch) { scope = scopeMatch[1]; continue; }
+        const upscopeMatch = line.match(/^\$upscope\s*$/);
+        if (upscopeMatch) { scope = ''; continue; }
+
+        // $var definition: $var <type> <width> <name> $var
+        const varMatch = line.match(/^\$var\s+(\S+)\s+(\d+)\s+([^\n$]+)\s*\$var/m);
+        if (varMatch) {
+          const [, type, width, name] = varMatch;
+          const cleanName = name.trim();
+          varDefinitions.push({
+            type, width: parseInt(width, 10), name: cleanName,
+            hierarchical: scope ? scope + '.' + cleanName : cleanName
+          });
+          definedVars.add(cleanName);
+        }
+
+        // $dumpvars / $enddefinitions
+        if (line === '$dumpvars' || line === '$enddefinitions') {
+          // next lines will have value changes
+        }
+
+        // $timescale
+        if (line.match(/^\$timescale/)) {
+          // skip
+        }
+
+        // $date, $version
+        if (line.match(/^\$date|^\$version/)) {
+          // skip
+        }
+
+        // $end
+        if (line === '$end') { varDefinitions = []; } // reset after module end
+      }
+
+      // Build signal entries
+      const signalList = [];
+      for (const v of varDefinitions) {
+        signals[v.hierarchical] = {
+          name: v.name,
+        fullName: v.hierarchical,
+        width: v.width,
+        values: []  // time-value pairs
+        };
+        signalList.push(v.hierarchical);
+      }
+
+      // Second pass: parse value changes
+      let inVarRegion = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        // Time stamp
+        const timeMatch = line.match(/^\#(\d+)/);
+        if (timeMatch) {
+          currentTime = parseInt(timeMatch[1], 10);
+          timeSteps.push({ time: currentTime, sigs: new Map() });
+          inVarRegion = true;
+          continue;
+        }
+
+        // $dumpvars start
+        if (line === '$dumpvars') { inVarRegion = true; continue; }
+        // $enddefinitions
+        if (line === '$enddefinitions') { inVarRegion = true; continue; }
+        // $end
+        if (line === '$end') { inVarRegion = false; continue; }
+
+        // Value change line: typically binary value followed by signal name(s)
+        if (inVarRegion && line.length > 2) {
+          // Try to parse: value signal_name1 signal_name2 ...
+          // VCD format may have: b101 x y z or just 1 clk
+          const parts = line.split(/\s+/);
+          if (parts.length >= 2) {
+            const valStr = parts[0];
+            // Find signal names that are in our defined vars
+            for (let j = 1; j < parts.length; j++) {
+              const sigName = parts[j].trim();
+              if (signals[sigName]) {
+                // Record value at this time
+                signals[sigName].values.push({
+                  time: currentTime,
+                  value: valStr
+                });
+              }
+              // Also check hierarchical
+              if (signals[sigName] === undefined && scope) {
+                // Try full hierarchical name
+                const full = scope + '.' + sigName;
+                if (signals[full]) {
+                  signals[full].values.push({
+                    time: currentTime,
+                    value: valStr
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return { signals, signalList };
+    }
+
+    // Load VCD file
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        status.textContent = 'Parsing VCD...';
+        const result = parseVcd(e.target.result);
+        vcdData = result;
+        signals = result.signals;
+        signalList.innerHTML = '';
+        renderSignalList();
+        status.textContent = `Loaded ${Object.keys(signals).length} signals`;
+      };
+      reader.readAsText(file);
+    });
+
+    function renderSignalList() {
+      if (!signals || Object.keys(signals).length === 0) {
+        sigList.innerHTML = '<div style="color: var(--muted); font-size: 11px; padding: 8px;">No signals loaded</div>';
+        return;
+      }
+
+      let html = '';
+      let i = 0;
+      for (const [hierarchical, sig] of Object.entries(signals)) {
+        const isSelected = selectedSig === sig.name;
+        const cls = isSelected ? 'sig-item selected' : 'sig-item';
+        html += `<div class="${cls}" data-sig="${hierarchical}" style="white-space: nowrap;">
+          <span title="${hierarchical}" style="display: inline-block; max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${sig.name.length > 30 ? sig.name.substring(0, 30) + '...' : sig.name}</span>
+          <span style="font-size: 10px; color: var(--muted); margin-left: 8px;">${sig.width}b</span>
+        </div>`;
+        i++;
+        if (i >= 100) break; // limit displayed signals
+      }
+      if (Object.keys(signals).length > 100) {
+        html += `<div style="color: var(--muted); font-size: 11px; padding: 4px;">+${Object.keys(signals).length - 100} more signals (click to select)</div>`;
+      }
+      sigList.innerHTML = html;
+
+      // Add click handlers
+      document.querySelectorAll('.sig-item').forEach(el => {
+        el.addEventListener('click', () => {
+          document.querySelectorAll('.sig-item').forEach(e => e.classList.remove('selected'));
+          el.classList.add('selected');
+          selectedSig = el.dataset.sig;
+          status.textContent = `Selected: ${el.dataset.sig}`;
+          render();
+        });
+      });
+    }
+
+    function render() {
+      if (!vcdData || Object.keys(vcdData.signals).length === 0) {
+        status.textContent = 'No waveform loaded';
+        return;
+      }
+
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+      const displayedSignals = Object.entries(vcdData.signals).slice(0, 80);
+      const availableHeight = canvasHeight - 80;
+      const sigHeight = Math.max(14, availableHeight / displayedSignals.length);
+
+      displayedSignals.forEach(([hierarchical, sig], idx) => {
+        const y = idx * sigHeight + 40;
+        const h = sigHeight - 4;
+
+        // Signal name
+        ctx.fillStyle = '#666';
+        ctx.font = '10px system-ui';
+        const dispName = sig.name.length > 25 ? sig.name.substring(0, 25) + '...' : sig.name;
+        ctx.fillText(dispName, 4, y + 11);
+
+        // Draw waveform
+        const values = sig.values || [];
+        if (values.length > 1) {
+          const waveY = y + 2;
+          const waveH = h - 4;
+
+          // Background bands
+          ctx.fillStyle = idx % 2 === 0 ? '#f0f0f0' : '#e0e0e0';
+          ctx.fillRect(20, waveY, canvasWidth - 40, waveH);
+
+          // Draw value transitions
+          ctx.fillStyle = var(--accent);
+          let lastX = 20;
+          let lastVal = null;
+
+          for (let i = 0; i < values.length; i++) {
+            const v = values[i];
+            const x = 20 + (v.time / (canvasWidth - 40) * (canvasWidth - 40));
+            // Simple: map value to visible
+            const isHigh = v.value && !v.value.match(/^0[xX]/) && v.value !== '0';
+            const pulseH = isHigh ? (waveH / 3) : 0;
+
+            if (lastVal !== null) {
+              ctx.fillRect(lastX, waveY + waveH - pulseH, Math.max(1, x - lastX), pulseH);
+            }
+            lastVal = isHigh;
+            lastX = x;
+          }
+        }
+
+        // Highlight selected
+        if (selectedSig === sig.name) {
+          ctx.fillStyle = 'rgba(0, 102, 204, 0.2)';
+          ctx.fillRect(0, y, canvasWidth, h);
+        }
+      });
+
+      // UI updates
+      sigCount.textContent = `${Object.keys(vcdData.signals).length} signals`;
+      zoomVal.textContent = `zoom: ${zoom.toFixed(1)}x`;
+    }
+
+    function clearCanvas() {
+      vcdData = null;
+      signals = [];
+      selectedSig = null;
+      status.textContent = 'No waveform loaded';
+      sigList.innerHTML = '';
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      sigCount.textContent = '0 signals';
+      zoomVal.textContent = 'zoom: 1x';
+    }
+
+    function resetView() {
+      zoom = 1;
+      selectedSig = null;
+      render();
+      status.textContent = 'View reset';
+    }
+
+    // Click on canvas to select signal near click position
+    waveCanvas.addEventListener('click', (e) => {
+      const rect = waveCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      // Find signal under click
+      displayedSignals = Object.entries(vcdData.signals).slice(0, 80);
+      displayedSignals.forEach(([hierarchical, sig], idx) => {
+        const sigY = idx * ((canvasHeight - 80) / displayedSignals.length) + 40;
+        const h = (canvasHeight - 80) / displayedSignals.length - 4;
+        if (y >= sigY && y <= sigY + h && x > 4 && x < canvasWidth - 4) {
+          selectedSig = sig.name;
+          renderSignalList();
+          status.textContent = `Selected: ${sig.name}`;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

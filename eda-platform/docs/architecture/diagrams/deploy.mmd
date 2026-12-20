@@ -1,0 +1,56 @@
+deployment diagram
+    title DevSil Deployment Topology — MVP
+
+    group host["Development / CI Host (single machine)"]
+        service cli["CLI Process\nPython 3.11+\nTyper binary"]
+        service buildsvc["Build Service\nC++20 shared lib\n(dynamically loaded)"]
+        service frontend["Frontend Adapter\nC++20 :: slang_impl namespace"]
+        service ircore["IR Core\nC++20 module graph"]
+        service compbknd["Compiler Backend\nC++20 :: llvm_impl namespace"]
+        service runtime["Simulation Runtime\nC++20 event loop"]
+        service wavegen["Waveform Generator\nC++20 VCD writer"]
+        service cachesvc["Cache Service\nRust · axum server\nUnix domain socket :5432"]
+        service verilat["Verilator Compat\nExternal process (GPLv2)\nspawned only in compat-mode"]
+        service pytest["pytest + cocotb\nPython subprocess\nLGPL boundary"]
+
+    group storage["Local Storage"]
+        dir build_dir["Project Build Dir\n( .devsil/build/ )"]
+        dir cache_db["Sled DB\n( ~/.devsil/cache.db )"]
+        dir vcd_out["VCD Output Dir\n(configurable path)"]
+        dir src_dir["Source Tree\n(svn, sv files)"]
+
+    group ci["CI Runner (GitHub Actions / self-hosted)"]
+        svc_cache["Remote Cache Node\n(Optional: same sled format\nover TCP)")"]
+        svc_artifacts["Artifact Registry\n(Object files + serialized IR)"]
+
+    cli -->|loads| buildsvc
+    buildsvc -->|delegates| frontend
+    frontend -->|AST→IR| ircore
+    ircore -->|module graph| compbknd
+    compbknd -->|native object| build_dir
+    compbknd -->|PUT artifact| cachesvc
+    buildsvc -->|"POST /cache/get"| cachesvc
+    cachesvc -->|"hit/miss"| buildsvc
+    cachesvc -[hidden]-> cache_db
+    buildsvc -->|"binary + stimulus"| runtime
+    runtime -->|"signal events"| wavegen
+    wavegen -->|"write"| vcd_out
+    runtime -->|"spawn if compat-mode"| verilat
+    pytestsim -->|"load binary via SIM env var"| runtime
+    pytest -->|"read VCD + stdout"| runtime
+    cli -.[dashed]-> verilat:"compat-mode flag"
+    cachesvc -[dashed]-> svc_cache:"sync replication (Q3+)"
+    buildsvc -[dashed]-> svc_artifacts:"push on success"
+
+    style cli fill:#e1f5fe,stroke:#01579b
+    style buildsvc fill:#fff3e0,stroke:#e65100
+    style frontend fill:#e8f5e9,stroke:#1b5e20
+    style ircore fill:#e8f5e9,stroke:#1b5e20
+    style compbknd fill:#e8f5e9,stroke:#1b5e20
+    style runtime fill:#fce4ec,stroke:#880e4f
+    style wavegen fill:#fce4ec,stroke:#880e4f
+    style cachesvc fill:#f3e5f5,stroke:#4a148c
+    style verilat fill:#ffebee,stroke:#b71c1c
+    style pytest fill:#f3e5f5,stroke:#4a148c
+    style cache_db fill:#f3e5f5,stroke:#4a148c
+    style vcd_out fill:#fce4ec,stroke:#880e4f

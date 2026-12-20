@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevSil Build & Install Documentation</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, #065f46 0%, #0f766e 100%);
+            color: white;
+            border-radius: 12px;
+        }
+        .header h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .section { margin-bottom: 2.5rem; }
+        .section h2 { font-size: 1.8rem; color: #16213e; margin-bottom: 1rem; border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem; }
+        .diagram-box {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 2rem;
+        }
+        .code-block {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .status-box {
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+        }
+        .status-icon { font-size: 2rem; }
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            color: #64748b;
+            font-size: 0.9rem;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 3rem;
+        }
+        a { color: #6366f1; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; }
+        .dep-required { background: #fef3c7; }
+        .dep-optional { background: #e0f2fe; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Build & Install</h1>
+        <p>CMake Configuration and Dependency Management</p>
+        <p>v0.1.0 | EDA Workbench</p>
+    </div>
+
+    <div class="section">
+        <h2>Build Status</h2>
+        <div class="status-grid">
+            <div class="status-box">
+                <div class="status-icon">✓</div>
+                <p>Build Status</p>
+                <p style="font-size:1.5rem;font-weight:bold;color:#16213e">Clean</p>
+            </div>
+            <div class="status-box">
+                <div class="status-icon">✓</div>
+                <p>IR Contract</p>
+                <p style="font-size:1.5rem;font-weight:bold;color:#16213e">Preserved</p>
+            </div>
+            <div class="status-box">
+                <div class="status-icon">✓</div>
+                <p>Verilator Boundary</p>
+                <p style="font-size:1.5rem;font-weight:bold;color:#16213e">External</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Quick Start</h2>
+        <pre class="code-block">mkdir build &amp;&amp; cd build
+cmake -B . -S .. \
+    -DDEV_SIL_FRONTEND_REAL=ON \
+    -DDEV_SIL_BACKEND_REAL=ON
+cmake --build . -j$(nproc)
+ctest --output-on-failure</pre>
+    </div>
+
+    <div class="section">
+        <h2>Build Defines</h2>
+        <p>DevSil uses conditional compilation for frontend/backend selection:</p>
+
+        <table>
+            <tr class="dep-required">
+                <th>Define</th>
+                <th>Description</th>
+                <th>Effect</th>
+            </tr>
+            <tr><td>DEV_SIL_FRONTEND_REAL</td><td>Slang linked</td><td>Uses slang_adapter.cc</td></tr>
+            <tr><td>DEV_SIL_FRONTEND_STUB</td><td>Slang unavailable</td><td>Uses stub_frontend.cc</td></tr>
+            <tr><td>DEV_SIL_BACKEND_REAL</td><td>LLVM found</td><td>Uses llvm_emitter.cc</td></tr>
+            <tr><td>DEV_SIL_BACKEND_STUB</td><td>LLVM unavailable</td><td>Uses stub_backend.cc</td></tr>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>Dependencies</h2>
+        <table>
+            <tr class="dep-required">
+                <th>Dependency</th>
+                <th>Version/Location</th>
+                <th>License</th>
+                <th>Required</th>
+            </tr>
+            <tr><td>Slang</td><td>vcpkg: slang:x64-linux</td><td>Apache 2.0</td><td class="dep-required">Yes</td></tr>
+            <tr><td>LLVM</td><td>vcpkg: llvm or apt: llvm-dev</td><td>Apache 2.0</td><td class="dep-required">Yes</td></tr>
+            <tr><td>GoogleTest</td><td>third_party/googletest</td><td>BSD-3-Clause</td><td class="dep-required">Yes (vendored)</td></tr>
+            <tr><td>Verilator</td><td>/tools/verilator/5.050/bin</td><td>GPLv2</td><td class="dep-optional">No (external only)</td></tr>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>Build Workflow Diagram</h2>
+        <div class="diagram-box">
+            <pre class="mermaid">
+graph LR
+    A[Sources] -->|Slang| B[Parse Command]
+    B -->|options| C[Process Options]
+    C -->|AST| D[Slang Adapter]
+    D -->|IR| E[Compile Unit]
+    E -->|Analysis| F[Structural Check]
+    F -->|LLVM IR| G[Backend Emitter]
+    G -->|Object| H[Link/Compile]
+    H -->|Native| I[Delta Cycle Engine]
+    H -->|VCD| J[Waveform Writer]
+    K[Verilator] -. External Process .-> I
+
+    classDef phase fill:#f8fafc,stroke:#cbd5e1,stroke-width:2px;
+    class A,B,C,D,E,F,G,H,I,J,K phase;
+
+    style A fill:#3b82f6,color:white
+    style D fill:#10b981,color:white
+    style G fill:#f59e0b,color:white
+    style I fill:#8b5cf6,color:white
+    style K fill:#ef4444,color:white
+    </pre>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>CMake Options</h2>
+        <pre class="code-block">cmake -B build -S . \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    -DCMAKE_CXX_STANDARD=20 \
+    -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+    -DCMAKE_CXX_EXTENSIONS=OFF \
+    -DDEV_SIL_FRONTEND_REAL=ON \
+    -DDEV_SIL_BACKEND_REAL=ON</pre>
+    </div>
+
+    <div class="section">
+        <h2>Installation Layout</h2>
+        <pre class="code-block">/devils_cage/
+├── build/
+│   ├── devsil (executable)
+│   └── lib/
+│       └── (generated .so files)
+├── third_party/
+│   ├── slang-install/
+│   └── googletest/
+├── eda-platform/
+│   └── docs/
+└── logs/
+    └── execution_trace.log</pre>
+    </div>
+
+    <div class="footer">
+        <p><a href="../index.html">Back to Index</a> | DevSil EDA Workbench Build Documentation</p>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' }
+        });
+    </script>
+</body>
+</html>

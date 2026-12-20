@@ -1,0 +1,81 @@
+erDiagram
+    EDA_PROJECT ||--o{ SOURCE_FILE : "contains"
+    EDA_PROJECT ||--o{ MODULE : "defines"
+    EDA_PROJECT {
+        UUID id PK
+        string name
+        string path
+        datetime created_at
+        datetime updated_at
+    }
+    SOURCE_FILE {
+        UUID id PK
+        string path
+        enum language
+        string content_hash
+        datetime last_modified
+    }
+    SOURCE_FILE ||--o{ SOURCE_FILE : "depends_on"
+    MODULE ||--o{ PORT : "has"
+    MODULE ||--o{ PARAMETER : "has"
+    MODULE ||--o{ SIGNAL : "has"
+    MODULE ||--o{ INSTANCE : "has"
+    MODULE {
+        UUID id PK
+        string name
+        UUID source_file_id FK
+    }
+    PORT {
+        UUID id PK
+        string name
+        string direction
+        int width
+        string type
+    }
+    PARAMETER {
+        UUID id PK
+        string name
+        string default_value
+        string type
+    }
+    SIGNAL {
+        UUID id PK
+        string name
+        int width
+        string type
+    }
+    INSTANCE {
+        UUID id PK
+        string instance_name
+        UUID module_ref_id FK
+    }
+    INSTANCE ||--o{ PORT_BINDING : "binds"
+    PORT_BINDING {
+        UUID id PK
+        UUID port_id FK
+        UUID signal_id FK
+    }
+    COMPILE_UNIT ||--|| SOURCE_FILE : "compiles"
+    COMPILE_UNIT {
+        UUID id PK
+        UUID source_file_id FK
+        string compile_options
+        enum status
+        bool cached
+    }
+    DESIGN_HIERARCHY {
+        UUID id PK
+        UUID top_module_id FK
+        string path_expr
+    }
+    BUILD_CONFIG {
+        int opt_level
+        enum mode
+        int parallelism
+    }
+    SIMULATION_CONFIG {
+        string top_module
+        string testbench
+        string duration
+        bool waveforms_enabled
+    }

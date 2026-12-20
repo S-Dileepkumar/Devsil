@@ -1,0 +1,483 @@
+// DevSil CLI entry point — orchestrates frontend → IR → backend pipeline.
+// MVP: prints diagnostic report for a given SystemVerilog source file.
+// T-007 Phase 4: --sim native|verilator dispatch.
+// T-008 Phase 4: --rebuild force-cache-bypass, --cache-status hit/miss reporting.
+
+#include "frontend/adapter.h"
+#include "compiler/backend.h"
+#include "compiler/cache.h"
+#include "runtime/engine.h"
+#include "runtime/waveform.h"
+#include "runtime/coverage.h"
+#include "cli/coverage_report.h"
+#include "core/ir.h"
+#include "core/diagnostics.h"
+#include "core/analysis.h"
+
+#ifdef DEV_SIL_SMART_REBUILDS
+#include "compiler/dependency_analyzer.h"
+#endif
+
+#include <iostream>
+#include <filesystem>
+#include <string>
+#include <memory>
+#include <thread>
+#include <vector>
+
+using namespace devsil;
+
+static void print_usage(const char* prog) {
+    std::cerr << "Usage: " << prog << " <sv_file> [options]\n";
+    std::cerr << "Options:\n";
+    std::cerr << "  --sim native|verilator   run simulation (native in-process or external Verilator)\n";
+    std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
+    std::cerr << "  --duration <ns>          simulation duration in ns (default: 1000)\n";
+    std::cerr << "  --rebuild                force cache bypass; skip cache operations\n";
+    std::cerr << "  --cache-status           report cache hit/miss in JSON summary (T-008)\n";
+    std::cerr << "  --opt-level <0-3>        backend optimization level (T-009, ENG-005)\n";
+    std::cerr << "  --clock <port>           clock port for auto-clock stimulus (T-P0)\n";
+    std::cerr << "  --random-inputs <ports>  comma-separated input ports to randomize at posedge (T-012)\n";
+    std::cerr << "  --seed <n>               random seed for --random-inputs (T-012)\n";
+    std::cerr << "  --coverage               enable coverage collection during --sim native (T-011)\n";
+    std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
+    std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
+    std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
+    std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        print_usage(argv[0]);
+        return 1;
+    }
+
+    std::string sv_path = argv[1];
+    if (!std::filesystem::exists(sv_path)) {
+        std::cerr << "error: source file not found: " << sv_path << "\n";
+        return 1;
+    }
+
+    // Parse optional flags
+    std::string sim_backend;
+    std::string top_module;
+    uint64_t sim_duration_ns = 1000;
+    bool force_rebuild = false;
+    bool cache_status_only = false;
+    int opt_level = 1;  // ENG-005 default O1
+    // T-011: coverage collection
+    bool coverage_enabled = false;
+    std::string coverage_output;
+    std::string clock_port;
+    // T-012: random stimulus
+    std::string random_inputs;
+    uint64_t random_seed = 0;
+    // T-016: diagnostics policy flags
+    std::vector<std::string> werror_codes;  // --Werror-<code>
+    std::vector<std::string> wno_codes;     // --Wno-<code>
+    std::string diag_format = "gcc";        // --diag-format gcc|json|msvc
+    bool debug_cli = false;                  // T-013: --debug-cli flag
+
+    for (int i = 2; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--sim") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --sim requires an argument (native|verilator)\n";
+                return 1;
+            }
+            sim_backend = argv[++i];
+            if (sim_backend != "native" && sim_backend != "verilator") {
+                std::cerr << "error: --sim value must be 'native' or 'verilator', got: " << sim_backend << "\n";
+                return 1;
+            }
+        } else if (arg == "--top") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --top requires a module name\n";
+                return 1;
+            }
+            top_module = argv[++i];
+        } else if (arg == "--duration") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --duration requires a value in ns\n";
+                return 1;
+            }
+            try {
+                sim_duration_ns = std::stoull(argv[++i]);
+            } catch (...) {
+                std::cerr << "error: --duration must be a positive integer\n";
+                return 1;
+            }
+        } else if (arg == "--rebuild") {
+            force_rebuild = true;
+        } else if (arg == "--cache-status") {
+            cache_status_only = true;
+        } else if (arg == "--opt-level") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --opt-level requires a value (0-3)\n";
+                return 1;
+            }
+            try {
+                int lvl = std::stoi(argv[++i]);
+                if (lvl < 0 || lvl > 3) {
+                    std::cerr << "error: --opt-level must be 0-3, got: " << lvl << "\n";
+                    return 1;
+                }
+                opt_level = lvl;
+            } catch (...) {
+                std::cerr << "error: --opt-level must be an integer 0-3\n";
+                return 1;
+            }
+        } else if (arg == "--coverage") {
+            coverage_enabled = true;
+        } else if (arg == "--clock") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --clock requires a port name\n";
+                return 1;
+            }
+            clock_port = argv[++i];
+        } else if (arg == "--coverage-output") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --coverage-output requires a path\n";
+                return 1;
+            }
+            coverage_output = argv[++i];
+        } else if (arg == "--random-inputs") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --random-inputs requires a comma-separated port list\n";
+                return 1;
+            }
+            random_inputs = argv[++i];
+        } else if (arg == "--seed") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --seed requires a value\n";
+                return 1;
+            }
+            try {
+                random_seed = std::stoull(argv[++i]);
+            } catch (...) {
+                std::cerr << "error: --seed must be a non-negative integer\n";
+                return 1;
+            }
+        } else if (arg.rfind("--Werror-", 0) == 0) {
+            // T-016: promote one warning class to error (e.g. --Werror-DSV-3001)
+            werror_codes.push_back(arg.substr(9));
+        } else if (arg.rfind("--Wno-", 0) == 0) {
+            // T-016: suppress one diagnostic code (e.g. --Wno-DSV-3001)
+            wno_codes.push_back(arg.substr(6));
+        } else if (arg == "--debug-cli") {
+            debug_cli = true;
+        } else if (arg == "--diag-format") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --diag-format requires a value (gcc|json|msvc)\n";
+                return 1;
+            }
+            diag_format = argv[++i];
+            if (diag_format != "gcc" && diag_format != "json" &&
+                diag_format != "msvc") {
+                std::cerr << "error: --diag-format must be gcc, json, or msvc; got: "
+                          << diag_format << "\n";
+                return 1;
+            }
+        } else {
+            std::cerr << "error: unknown argument: " << arg << "\n";
+            print_usage(argv[0]);
+            return 1;
+        }
+    }
+
+    // Step 1: Parse SV source via Slang adapter
+    auto parser = frontend::create_adapter();
+    auto unit = parser->parse({sv_path});
+
+    // T-016: build the reporter policy from CLI flags (--Werror-<code>,
+    // --Wno-<code>, --diag-format). Shared by report and sim modes.
+    ir::ReporterOptions ropts;
+    if (diag_format == "json") ropts.format = ir::DiagFormat::Json;
+    else if (diag_format == "msvc") ropts.format = ir::DiagFormat::Msvc;
+    for (const auto& c : werror_codes) ropts.promoted.insert({c, true});
+    for (const auto& c : wno_codes) ropts.suppressed.insert(c);
+
+    // If no --sim flag, keep EXISTING behavior (RTL intelligence report +
+    // metrics JSON), but diagnostics now print through the unified reporter.
+    if (sim_backend.empty()) {
+        std::cout << "=== DevSil RTL Intelligence Report ===\n";
+        std::cout << "Frontend version: " << parser->get_version() << "\n";
+        std::cout << "Top module: " << unit.top_module_name << "\n";
+        std::cout << "Modules found: " << unit.modules.size() << "\n";
+        std::cout << "Diagnostics: " << unit.diagnostics.size() << "\n";
+
+        // T-016: single printer, contractual exit code (0 pass / 1 error /
+        // 2 fatal). Promotion/suppression honored.
+        const auto frontend_exit =
+            ir::report_diagnostics(unit.diagnostics, ropts, std::cout);
+        if (frontend_exit != ir::DiagExitCode::Pass)
+            return static_cast<int>(frontend_exit);
+
+        // Enumerate modules
+        for (const auto& [name, mod] : unit.modules) {
+            std::cout << "\nModule: " << name << "\n";
+            std::cout << "  Ports:     " << mod.ports.size() << "\n";
+            std::cout << "  Signals:   " << mod.signals.size() << "\n";
+            std::cout << "  Instances: " << mod.instances.size() << "\n";
+            std::cout << "  Procedures:" << mod.procedural_blocks.size() << "\n";
+            for (const auto& inst : mod.instances) {
+                std::cout << "    instance " << inst.name
+                          << " -> " << inst.module_ref << "\n";
+            }
+        }
+
+        // Step 2: Structural analysis of the IR
+        ir::AnalysisReport ar = ir::analyze(unit);
+        std::cout << "\n--- Structural Analysis ---\n";
+        std::cout << "  Duplicate signals:     " << ar.duplicate_signals << "\n";
+        std::cout << "  Orphan signals:        " << ar.orphan_signals.size() << "\n";
+        for (const auto& s : ar.orphan_signals)
+            std::cout << "    " << s << "\n";
+        std::cout << "  Unbound instance ports:" << ar.unbound_instance_ports << "\n";
+
+        // Step 3: Backend compilation (T-009 — active llvm-text backend when LLVM found)
+        auto backend = compiler::create_backend();
+        std::cout << "\nBackend: " << backend->get_backend_name() << "\n";
+
+        // Always write a minimal JSON trace to stdout (for pipeline chaining)
+        std::cout << "\n--- METRICS ---\n";
+        std::cout << "{\n";
+        std::cout << "  \"top\": \"" << unit.top_module_name << "\",\n";
+        std::cout << "  \"modules\": " << unit.modules.size() << ",\n";
+        std::cout << "  \"diagnostics\": " << unit.diagnostics.size() << ",\n";
+        std::cout << "  \"duplicate_signals\": " << ar.duplicate_signals << ",\n";
+        std::cout << "  \"orphan_signals\": " << ar.orphan_signals.size() << ",\n";
+        std::cout << "  \"unbound_instance_ports\": " << ar.unbound_instance_ports << "\n";
+        std::cout << "}\n";
+
+        // T-008: Cache operations (only in report mode, no --sim flag).
+        // The banner lines above ("=== DevSil ... ===", "--- METRICS ---",
+        // "--- CACHE STATUS ---") are not JSON; downstream consumers must
+        // split on the "--- CACHE STATUS ---" marker (finding 14).
+#ifdef DEV_SIL_SMART_REBUILDS
+        bool cache_hit = false;
+        if (!force_rebuild) {
+#ifdef DEV_SIL_CACHE_KEY
+            // Phase 3: key baked at configure time by devsil_cache.cmake —
+            // the same entry the post-build hook runs the PUT with (target "DevSil").
+            if (devsil::compiler::CacheBackend::exists(DEV_SIL_CACHE_KEY, "DevSil")) {
+                cache_hit = true;
+            }
+#else
+            // Fallback: AST-derived key (no Phase 3 CMake integration).
+            // Diagnostic-only: the POST_BUILD PUT always writes under the
+            // CMake-baked key, so this GET can never hit — kept for
+            // observability until the stub build gains a matching PUT.
+            devsil::compiler::DepDAG dag = devsil::compiler::build_dependency_dag(*parser->get_compilation(), {unit.top_module_name});
+            if (devsil::compiler::CacheBackend::exists(dag.cache_key, unit.top_module_name)) {
+                cache_hit = true;
+            }
+#endif
+        }
+
+        // If --cache-status flag, output cache status as JSON and exit
+        if (cache_status_only) {
+            std::cout << "\n--- CACHE STATUS ---\n";
+            std::cout << "{\n";
+            std::cout << "  \"cache_enabled\": true,\n";
+            std::cout << "  \"rebuild_forced\": " << (force_rebuild ? "true" : "false") << ",\n";
+            std::cout << "  \"cache_hit\": " << (cache_hit ? "true" : "false") << "\n";
+            std::cout << "}\n";
+        }
+#else
+        // Cache disabled (DEV_SIL_SMART_REBUILDS not defined)
+        if (cache_status_only) {
+            std::cout << "\n--- CACHE STATUS ---\n";
+            std::cout << "{\n";
+            std::cout << "  \"cache_enabled\": false,\n";
+            std::cout << "  \"rebuild_forced\": " << (force_rebuild ? "true" : "false") << ",\n";
+            std::cout << "  \"cache_hit\": false\n";
+            std::cout << "}\n";
+        }
+#endif
+
+        // T-009 Phase 2 (ENG-005): invoke the backend; report the opt level
+        // and result. Report mode is non-fatal on compile failure —
+        // diagnostics still surface below, matching frontend behavior.
+        // CompileUnit is move-only (unique_ptr chains in the IR); this is
+        // the last use of `unit` in report mode, so move it in.
+        // T-009 Phase 4: cache the compiled artifact under a key that folds
+        // in backend identity + opt level (compute_artifact_key), so a cached
+        // artifact never survives an --opt-level or backend change. The T-008
+        // baked DEV_SIL_CACHE_KEY is intentionally NOT used here — it keys the
+        // CLI binary itself (target "DevSil", POST_BUILD), not per-run
+        // artifacts ("DevSil_art").
+        const std::string artifact_key =
+            devsil::compiler::CacheBackend::compute_artifact_key(
+                {sv_path}, "CMakeLists.txt", "Release", "",
+                backend->get_backend_name(), opt_level);
+        const std::string artifact_target = "DevSil_art";
+
+        compiler::CompileRequest req;
+        compiler::CompileResponse cresp;
+        bool artifact_cached = false;
+#ifdef DEV_SIL_SMART_REBUILDS
+        if (!force_rebuild)
+        {
+            auto cached = devsil::compiler::CacheBackend::get(artifact_key, artifact_target);
+            if (!cached.empty())
+            {
+                cresp.status = compiler::CompileResponse::Status::CacheHit;
+                cresp.object_file = cached.string();
+                artifact_cached = true;
+            }
+        }
+#endif
+        if (!artifact_cached)
+        {
+            // CompileUnit is move-only (unique_ptr chains in the IR); this is
+            // the last use of `unit` in report mode, so move it in.
+            req.ir = std::move(unit);
+            req.options.opt_level = opt_level;
+            req.workdir = "build/ll";
+            cresp = backend->compile(req);
+#ifdef DEV_SIL_SMART_REBUILDS
+            // Miss path: publish the freshly emitted artifact for reuse.
+            if (!force_rebuild &&
+                cresp.status == compiler::CompileResponse::Status::Success)
+            {
+                devsil::compiler::CacheBackend::put(artifact_key, artifact_target,
+                                                    cresp.object_file);
+            }
+#endif
+        }
+        const char* status_word =
+            cresp.status == compiler::CompileResponse::Status::CacheHit ? "cache-hit"
+            : cresp.status == compiler::CompileResponse::Status::Success ? "success"
+            : cresp.status == compiler::CompileResponse::Status::Failed ? "failed"
+            : "not-implemented";
+        std::cout << "Compile (opt-level " << opt_level << "): "
+                  << status_word << "\n";
+        if (!cresp.object_file.empty())
+            std::cout << "Object file: " << cresp.object_file << "\n";
+        for (const auto& d : cresp.diagnostics)
+            std::cout << "  [BACKEND] " << d.message << "\n";
+
+        return 0;
+    }
+
+    // T-011: --coverage is meaningful only in simulation mode.
+    if (coverage_enabled && sim_backend.empty()) {
+        std::cerr << "error: --coverage requires --sim native\n";
+        return 1;
+    }
+    // T-011: --coverage-output without --coverage is a no-op; warn.
+    if (!coverage_output.empty() && !coverage_enabled) {
+        std::cerr << "warning: --coverage-output given without --coverage; ignored\n";
+    }
+
+    // --- Simulation mode (--sim provided) ---
+    if (cache_status_only) {
+        // --cache-status is report-mode-only; sim mode has no cache GET path.
+        std::cerr << "error: --cache-status requires report mode (no --sim flag)\n";
+        return 1;
+    }
+
+    // Resolve top module name
+    if (top_module.empty()) {
+        top_module = unit.top_module_name;
+    }
+    if (top_module.empty()) {
+        std::cerr << "error: could not determine top module (use --top)\n";
+        return 1;
+    }
+
+    // Create VCD writer
+    auto vcd_writer = runtime::create_vcd_writer();
+
+    // Create the selected engine
+    std::unique_ptr<runtime::ISimulationEngine> engine;
+    if (sim_backend == "native") {
+        engine = runtime::create_native_simulator(vcd_writer.get());
+    } else {  // verilator
+        engine = runtime::create_verilator_simulator(vcd_writer.get());
+    }
+
+    if (!engine) {
+        std::cerr << "error: failed to create simulator for backend: " << sim_backend << "\n";
+        return 1;
+    }
+
+    // Initialize engine with IR (moves modules out of unit)
+    engine->initialize(unit, top_module);
+
+    // Configure and run
+    runtime::SimConfig config;
+    config.source_file = sv_path;
+    config.top_module = top_module;
+    config.sim_duration_ns = sim_duration_ns;
+    config.sim_backend = sim_backend;
+    config.clock_port = clock_port;
+    // T-012: random stimulus
+    config.random_inputs = random_inputs;
+    config.random_seed = random_seed;
+    // T-011: inline coverage (native engine only; Verilator has no hook).
+    config.coverage_enabled = coverage_enabled && (sim_backend == "native");
+    config.coverage_output = coverage_output;
+    // T-013: debug CLI
+    config.debug_cli = debug_cli;
+
+    runtime::SimResult result = engine->run(config);
+
+    // T-013: interactive CLI mid-simulation debugging thread
+    if (config.debug_cli) {
+        std::thread cli_thread([&engine]() {
+            std::string line;
+            while (std::getline(std::cin, line)) {
+                if (line.empty()) continue;
+                bool paused = engine->handle_cli_command(line);
+                // If engine should pause, wait for next command
+                if (paused) {
+                    // Already paused — next iteration of loop will read next command
+                }
+                // If !paused, engine continues; loop keeps reading commands
+            }
+        });
+        cli_thread.detach();
+    }
+
+    std::cout << "Status: ";
+    switch (result.status) {
+        case runtime::SimResult::Status::Pass: std::cout << "Pass"; break;
+        case runtime::SimResult::Status::Fail: std::cout << "Fail"; break;
+        case runtime::SimResult::Status::Error: std::cout << "Error"; break;
+        case runtime::SimResult::Status::Timeout: std::cout << "Timeout"; break;
+        case runtime::SimResult::Status::InfiniteLoop: std::cout << "InfiniteLoop"; break;
+    }
+    std::cout << "\n";
+    if (!result.vcd_path.empty()) {
+        std::cout << "VCD: " << result.vcd_path << "\n";
+    }
+    std::cout << "Final time: " << result.final_time_ns << " ns\n";
+    std::cout << "Events processed: " << result.total_events_processed << "\n";
+    std::cout << "Delta cycles: " << result.delta_cycles_exercised << "\n";
+
+    // T-016: runtime diagnostics print through the unified reporter. Exit
+    // contract: Fatal -> 2 dominates; Error -> 1; engine status Pass w/o
+    // diagnostics -> 0.
+    const auto sim_exit =
+        ir::report_diagnostics(result.diagnostics, ropts, std::cout);
+    if (sim_exit == ir::DiagExitCode::Fatal) return 2;
+    if (sim_exit == ir::DiagExitCode::Error ||
+        result.status == runtime::SimResult::Status::InfiniteLoop)
+        return 1;
+
+    // T-011: print the coverage report (engine already wrote the SQLite DB
+    // at end-of-run when config.coverage_enabled).
+    if (config.coverage_enabled) {
+        const std::string db_path =
+            config.coverage_output.empty() ? "coverage.db" : config.coverage_output;
+        const auto rep = devsil::cli::read_coverage_db(db_path);
+        std::cout << "\n"
+                  << devsil::cli::format_report(rep, db_path);
+    }
+
+    // If coverage was enabled but write_db failed, the engine already set
+    // result.status = Error; we just propagate the exit code.
+    return (result.status == runtime::SimResult::Status::Pass) ? 0 : 1;
+}

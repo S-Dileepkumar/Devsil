@@ -1,0 +1,364 @@
+# DevSil — Modular RTL-to-Simulation EDA Workbench
+
+**Version**: 0.1.0  
+**License**: Apache 2.0  
+**Language**: C++20  
+**Build**: CMake ≥ 3.22
+
+Modular RTL compilation and simulation environment. Parses SystemVerilog via [Slang](https://github.com/chipsalliance/slang) (Apache 2.0), emits an internal IR (`src/core/ir.h`), and simulates through either a custom **native delta-cycle scheduler** or **Verilator as an external process** (GPL boundary preserved — never linked into DevSil binaries).
+
+---
+
+## Table of Contents
+
+1. [Mission](#mission)
+2. [Architecture](#architecture)
+3. [Quick Start](#quick-start)
+4. [CLI Reference](#cli-reference)
+5. [Specimens & Tests](#specimens--tests)
+6. [Writing Your Own Testbench](#writing-your-own-testbench)
+7. [Known Limitations](#known-limitations)
+8. [Roadmap](#roadmap)
+9. [Credits](#credits)
+
+---
+
+## Mission
+
+Build a **modular, Apache-2.0 RTL-to-simulation workbench** that:
+
+- Parses SV via Slang (no GPL contamination).
+- Produces a clean, additive IR representing modules, ports, instances, and procedural blocks.
+- Simulates designs in-process with a cycle-accurate native engine implementing IEEE 1800-2017 scheduling semantics (Active / NBA / Reactive regions, MAX_DELTA_CYCLES guard).
+- Optionally delegates to Verilator as an external process for parity reference.
+- Emits VCD waveforms for post-simulation inspection.
+
+---
+
+## Architecture
+
+```
+src/
+├── main.cpp              # CLI entry point
+├── core/
+│   ├── ir.h              # IR contract (modules, blocks, stmt/expr AST)
+│   ├── analysis.cc       # Structural analysis (duplicates, orphans, unbound ports)
+│   └── engine/           # Shared runtime primitives
+├── frontend/
+│   ├── slang_adapter.cc  # Slang AST → DevSil IR (REAL path, DEV_SIL_FRONTEND_REAL)
+│   └── stub_frontend.cc  # Stub adapter (DEV_SIL_FRONTEND_STUB)
+├── compiler/
+│   ├── backend.h         # Backend interface
+│   ├── llvm_emitter.cc   # LLVM codegen (REAL, DEV_SIL_BACKEND_REAL)
+│   └── stub_backend.cc   # Stub backend (DEV_SIL_BACKEND_STUB)
+└── runtime/
+    ├── engine.h          # ISimulationEngine interface
+    ├── native_engine.cc  # Delta-cycle scheduler (IEEE 1800-2017 regions)
+    ├── verilator_engine.cc  # External-process Verilator driver
+    └── waveform.h        # VCD writer
+```
+
+### Key design constraints
+
+- **GPL boundary**: Verilator is called via `std::system`; its headers are never included.
+- **RAII mandatory**: no raw `new`/`delete`.
+- **Additive IR contract**: fields may be extended but never removed/retyped (GATE 3 trigger avoided).
+- **Re-entrant analysis**: concurrent simulation checks do not mutate global IR state.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+| Dependency | Required? | Notes |
+|------------|-----------|-------|
+| CMake ≥ 3.22 | ✅ Yes | Build system |
+| C++20 toolchain (gcc ≥ 11, clang ≥ 14) | ✅ Yes | Compile |
+| Slang (installed to `third_party/slang-install/`) | ⚠️ Optional | Falls back to stub if absent; **recommended** |
+| LLVM (via `find_package(LLVM)`) | ⚠️ Optional | Falls back to stub emitter; enables `-O2` JIT-like paths later |
+| Verilator ≥ 4.x | ⚠️ Optional | Enables `--sim verilator` mode |
+| googletest (vendored at `third_party/googletest/`) | ✅ For tests | Included in repo |
+
+Install Slang (if desired):
+
+```bash
+git submodule update --init third_party/slang
+cd third_party/slang
+cmake -B build -DCMAKE_INSTALL_PREFIX=../s lang-install
+cmake --build build && cmake --install build
+```
+
+Install LLVM (if desired):
+
+```bash
+apt install llvm-dev llvm clang-devel   # Debian/Ubuntu
+# or: vcpkg install llvm:x64-linux
+```
+
+### Build
+
+```bash
+cd devils_cage
+mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+make -j$(nproc)
+```
+
+Expected status lines during configure:
+
+```
+=== Dependency Status ===
+  slang:     TRUE (installed: 1)
+  llvm:      FALSE (installed: 0)
+DevSil slang support: ON
+DevSil LLVM support:  OFF
+```
+
+LLVM absence is fine for simulation-only workflows; it only gates the LLVM backend emitter.
+
+### Smoke test
+
+```bash
+./src/DevSil ../tests/specimens/adder.sv
+```
+
+Should print an RTL Intelligence Report with `Backend: stub` and a JSON metrics block.
+
+Run with native simulation:
+
+```bash
+./src/DevSil ../tests/specimens/ff_counter.sv --sim native --duration 1000
+```
+
+Look for `Status: Pass` and a generated `tests/specimens/ff_counter.vcd`.
+
+---
+
+## CLI Reference
+
+```
+Usage: DevSil <sv_file> [--sim native|verilator] [--top <module>] [--duration <ns>]
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| *(positional)* `<sv_file>` | — | Path to a SystemVerilog source file |
+| `--sim native` | *(omitted)* | Run in-process native delta-cycle simulation |
+| `--sim.verilator` | — | Launch Verilator as external process (needs `$VERILATOR` on PATH) |
+| `--top <name>` | Auto-detected | Override top module name (rarely needed) |
+| `--duration <ns>` | `1000` | Simulation window in nanoseconds |
+
+**Without `--sim`**: prints the static RTL Intelligence Report + structural analysis + JSON metrics. Useful for quick validation and pipeline chaining.
+
+**With `--sim native`**: executes the IEEE 1800-2017 region scheduler (Active → Inactive → Pre-NBA → NBA → Post-NBA), writes a VCD, and returns pass/fail with event counts.
+
+**With `--sim.verilator`**: shells out to `verilator` → generates a C++ simulator → runs it; VCD parity comparison can be used against the native result.
+
+**Exit codes**: `0` on Pass; non-zero on Fail/Error/Timeout/InfiniteLoop or bad input.
+
+---
+
+## Specimens & Tests
+
+### Built-in specimens (`tests/specimens/*.sv`)
+
+| Specimen | Exercises |
+|----------|-----------|
+| `adder.sv` | Basic ports, binary add |
+| `alu.sv` | Selectable arithmetic/logic ops |
+| `srlatch.sv` | Sequential feedback, cross-coupled gates |
+| `dual_port_ram.sv` | Memory with independent read/write ports |
+| `ff_counter.sv` | `always @(posedge clk)` + nonblocking assignments |
+| `ring_osc_guard.sv` | Combinational loop → infinite-loop guard fires correctly |
+| `test_concat.sv` | Vector concatenation expressions |
+| `always_comb_block.sv` | `always_comb` with ternary conditional decomposition |
+| `initial_block.sv` | `initial` + `always_comb` interaction at t=0 |
+| `hierarchy.sv` | Module instantiation hierarchy (child + parent) |
+
+### External Verilator Simulation
+
+DevSil can also delegate simulation to **Verilator** as an external process. This is useful for:
+
+- Validating your design against industry-standard behavior (Verilator is the de facto gold-standard reference for SV simulation).
+- Comparing waveforms between native and Verilator modes.
+
+#### Prerequisites
+
+```bash
+# Install Verilator (Debian/Ubuntu)
+sudo apt install verilator
+
+# Or build from source (recommended for latest features)
+git clone https://github.com/verilator/verilator.git
+cd verilator && git checkout ****
+git submodule update --init --depth=1
+./configure.sh
+make -j$(nproc)
+sudo make install
+```
+
+Verify installation:
+
+```bash
+verilator --version
+# Expected output: Verilator 5.x.x
+```
+
+#### Running with Verilator
+
+```bash
+# Basic simulation mode
+./build/src/DevSil ../tests/specimens/adder.sv --sim verilator --duration 1000
+
+# With explicit top module
+./build/src/DevSil my_design.sv --sim verilator --top my_design --duration 2000
+```
+
+**What happens under the hood**:
+
+1. DevSil parses the SV file with Slang and exports an IR representation.
+2. DevSil invokes `verilator --cc --trace --top-module <top> *.sv --timescale <ns>`.
+3. Verilator compiles the design to a C++ simulator (`obj_dir/V*.cpp` + generated objects).
+4. DevSil runs the compiled binary and captures VCD output alongside native mode.
+5. Simulation completes with same pass/fail semantics.
+
+#### Comparing Native vs Verilator Results
+
+Run both modes and compare VCDs:
+
+```bash
+# Native simulation (generates native.vcd)
+./build/src/DevSil ../tests/specimens/ff_counter.sv --sim native --duration 500
+# Verilator simulation (generates verilator.vcd)
+./build/src/DevSil ../tests/specimens/ff_counter.sv --sim verilator --duration 500
+# Compare with gtkwave or diff
+gtkwave native.vcd &
+gtkwave verilator.vcd &
+```
+
+#### Caveats
+
+- **License boundary**: Verilator runs as an **external process** via `std::system()`. No Verilator headers are included in DevSil binaries, preserving GPL isolation.
+- **Performance**: Verilator JIT/compilation adds startup latency (~2-5 s per run) compared to native’s immediate execution.
+- **Platform**: Verilator must be installed system-wide (`PATH` or `VERILATOR_ROOT` set).
+- **Incomplete coverage**: Some advanced SV features (interfaces, classes, UVM, assertions) are handled differently by Verilator. For MVP designs focusing on RTL (always_ff/always_comb), results should match; complex features may diverge.
+
+### Running the regression
+
+```bash
+cd build
+ctest --output-on-failure
+# Or selectively:
+ctest -R NativeEngine_TESTS -V
+```
+
+Current status (T-007 complete): **8/8 tests PASS**, ~159 s wall time.
+
+Integration sanity:
+
+```bash
+bash scripts/integration_check.sh
+```
+
+Checks every specimen produces a valid JSON metrics block and exits 0.
+
+Inspect VCDs:
+
+```bash
+gtkwave tests/specimens/ff_counter.vcd &
+# or:
+ncdump tests/specimens/ff_counter.vcd | head
+```
+
+---
+
+## Writing Your Own Testbench
+
+A minimal runnable specimen should follow this pattern:
+
+```systemverilog
+module my_design (
+    input  wire        clk,
+    input  wire        rst_n,
+    output reg  [7:0]  out
+);
+    initial begin
+        // Seed state at t=0
+        out = 8'hAA;
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            out <= 8'h00;
+        else
+            out <= out + 1'b1;
+    end
+endmodule
+```
+
+Then:
+
+```bash
+./build/src/DevSil my_design.sv --sim native --duration 1000 --top my_design
+```
+
+**Important notes**:
+
+- Use **nonblocking assignments (`<=`)** in `always_ff` / sequential blocks so the native engine schedules them in the NBA region.
+- Use **blocking assignments (`=`)** in `always_comb` blocks for immediate combinatorial evaluation.
+- Mix both kinds freely inside the same design; the scheduler handles inter-region ordering.
+- The `--duration` flag controls total simulated time; default is 1000 ns.
+
+---
+
+## Known Limitations
+
+The following are **out of scope for the MVP** and documented in the architecture decisions:
+
+- **No SVA support**: `assert`, `cover`, `assume` properties are silently dropped by the frontend. See [`textbook_ref/Claude_SystemVerilog_Knowledge_Base/23_16_Assertions.md`](textbook_ref/Claude_SystemVerilog_Knowledge_Base/23_16_Assertions.md) for the reference spec. A future mission (T-011 area) can add lightweight inline coverage counters.
+- **No UVM**: The `uvm-verification-engineer` agent is a stub; UVM compliance is a Q2+ roadmap item. Integration with external Python harnesses (cocotb / PyUVM) is planned for post-MVP via the interface described in `eda-platform/docs/architecture/engine_integration.md`.
+- **No FST waveform format**: VCD is the sole output waveform type in MVP; FST is deferred (post-MVP).
+- **No synthesis, STA, or formal verification**: These are explicit exclusions per ADR-001..008 and the product definition.
+- **Stub backend**: Without LLVM, the compiler reports `Backend: stub`. Code emission is unavailable until T-009.
+- **Single-threaded scheduler**: Concurrent/distributed simulation is a post-MVP goal.
+- **Coverage is stub-only**: Counter instrumentation exists at the IR level but full functional coverage is not yet implemented.
+
+---
+
+## Roadmap
+
+Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD.md). Current progress:
+
+| Task | Title | Status |
+|------|-------|--------|
+| T-001 | Slang Frontend RTL Extraction | ✅ COMPLETED |
+| T-002 | Fresh Build Validation | ✅ COMPLETED |
+| T-003 | GTest Migration (5 suites) | ✅ COMPLETED |
+| T-004 | LLVM Install Plan (report-only) | ✅ COMPLETED |
+| T-005 | Verilator External-Process Runtime | ✅ COMPLETED |
+| T-006 | 14-Role Org as Agent Definitions | ✅ COMPLETED |
+| **T-007** | **Native Cycle-Accurate SimEngine** | **✅ COMPLETED** |
+| **T-P0** | **Native Engine 0 ns Timing Fix (Auto-Clock)** | **✅ COMPLETED** |
+| T-008 | Smart Rebuilds / Incremental Compilation | ✅ COMPLETED |
+| T-009 | Native Code Compilation (LLVM backend) | ✅ COMPLETED (2026-12-10) |
+| T-010 | Multi-Language Support (unified model) | ✅ COMPLETED (2026-12-10) |
+| T-011 | All-in-One Coverage DB | ✅ COMPLETED |
+| T-012 | Built-In Random Solver | ✅ COMPLETED |
+| T-013 | Interactive CLI Debugger | 🔵 NOT STARTED |
+| T-014 | Save & Restore State Persistence | 🔵 NOT STARTED |
+| **T-FST** | **FST Waveform Format (Post-MVP)** | **🟡 PROPOSED — Post-MVP** |
+
+Dependency chain: each mission gates the next; founder approval required before transitioning from PROPOSED to WORKING.
+
+---
+
+## Credits
+
+- **Slang** ([chipsalliance/slang](https://github.com/chipsalliance/slang)) — SV parser, Apache 2.0.
+- **LLVM** — optional codegen backend, Apache 2.0.
+- **Verilator** — optional external simulator, GPLv2 (process boundary only).
+- **googletest** — vendored test framework, BSD-3.
+- Textbook references curated under `textbook_ref/` (IEEE 1800-2017 SV, Cooper's *Engineering a Compiler*, Navabi's *Verilog HDL*, Aho et al. *Compilers*).
+
+Project governed by `.claude/rules/` standards and `eda-platform/docs/` architecture.
