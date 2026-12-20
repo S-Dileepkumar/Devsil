@@ -77,11 +77,16 @@ CompileResponse LlvmMachineEmitter::compile(const CompileRequest& req)
     }
 
     // known signal names → widths (ports first, signals fill gaps)
+    // Register both bare name and <module>.<name> (Slang adapter prefix).
     std::map<std::string, int> widths;
-    for (const auto& p : m.ports)
+    for (const auto& p : m.ports) {
         widths.emplace(p.name, p.width);
-    for (const auto& s : m.signals)
+        widths.emplace(m.name + "." + p.name, p.width);
+    }
+    for (const auto& s : m.signals) {
         widths.emplace(s.name, s.width);
+        widths.emplace(m.name + "." + s.name, s.width);
+    }
 
     auto fail = [&](std::string msg)
     {
@@ -154,6 +159,7 @@ CompileResponse LlvmMachineEmitter::compile(const CompileRequest& req)
                 llvm::GlobalValue::ExternalLinkage, nullptr, name);
         }
         gvars.emplace(name, gv);
+        gvars.emplace(m.name + "." + name, gv);
         return gv;
     };
     for (const auto& p : m.ports)

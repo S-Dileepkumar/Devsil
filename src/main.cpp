@@ -7,6 +7,7 @@
 #include "compiler/backend.h"
 #include "compiler/cache.h"
 #include "runtime/engine.h"
+#include "runtime/compiled_kernel.h"
 #include "runtime/waveform.h"
 #include "runtime/coverage.h"
 #include "cli/coverage_report.h"
@@ -39,7 +40,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  -D <macro>               define preprocessor macro\n";
     std::cerr << "  --with-uvm               include built-in Apache-2.0 UVM core package\n";
     std::cerr << "Options:\n";
-    std::cerr << "  --sim native|verilator   run simulation (native in-process or external Verilator)\n";
+    std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
     std::cerr << "  --duration <ns>          simulation duration in ns (default: 1000)\n";
     std::cerr << "  --rebuild                force cache bypass; skip cache operations\n";
@@ -172,12 +173,14 @@ int main(int argc, char** argv) {
             include_paths.push_back(arg.substr(2));
         } else if (arg == "--sim") {
             if (i + 1 >= argc) {
-                std::cerr << "error: --sim requires an argument (native|verilator)\n";
+                std::cerr << "error: --sim requires an argument (native|verilator|compiled)\n";
                 return 1;
             }
             sim_backend = argv[++i];
-            if (sim_backend != "native" && sim_backend != "verilator") {
-                std::cerr << "error: --sim value must be 'native' or 'verilator', got: " << sim_backend << "\n";
+            if (sim_backend != "native" && sim_backend != "verilator" &&
+                sim_backend != "compiled") {
+                std::cerr << "error: --sim value must be 'native', 'verilator', or 'compiled', got: "
+                          << sim_backend << "\n";
                 return 1;
             }
         } else if (arg == "--top") {
@@ -597,6 +600,8 @@ int main(int argc, char** argv) {
     std::unique_ptr<runtime::ISimulationEngine> engine;
     if (sim_backend == "native") {
         engine = runtime::create_native_simulator(wave_writer.get());
+    } else if (sim_backend == "compiled") {
+        engine = runtime::create_compiled_simulator(wave_writer.get(), opt_level);
     } else {  // verilator
         engine = runtime::create_verilator_simulator(wave_writer.get());
     }

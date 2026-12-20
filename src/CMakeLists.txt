@@ -103,12 +103,20 @@ endif()
 add_library(runtime STATIC runtime/simulator.cc runtime/vcd_writer.cc
                            runtime/fst_writer.cc
                            runtime/verilator_engine.cc runtime/native_engine.cc
+                           runtime/compiled_kernel.cc
                            runtime/coverage.cc
                            runtime/dpi_runtime.cc
                            sim/random_solver.cc)
-target_link_libraries(runtime
-    PRIVATE devsil_core
-    PUBLIC ${DEV_SIL_SQLITE3_LIB} ${CMAKE_DL_LIBS})
+if(LLVM_FOUND)
+    target_link_libraries(runtime
+        PRIVATE devsil_core llvm_machine_backend
+        PUBLIC ${DEV_SIL_SQLITE3_LIB} ${CMAKE_DL_LIBS})
+    target_compile_definitions(runtime PRIVATE DEV_SIL_BACKEND_REAL)
+else()
+    target_link_libraries(runtime
+        PRIVATE devsil_core
+        PUBLIC ${DEV_SIL_SQLITE3_LIB} ${CMAKE_DL_LIBS})
+endif()
 target_include_directories(runtime PRIVATE ${DEV_SIL_SQLITE3_INCLUDE})
 target_include_directories(runtime INTERFACE
     ${DEV_SIL_SQLITE3_INCLUDE})

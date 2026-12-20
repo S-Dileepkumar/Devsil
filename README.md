@@ -368,6 +368,7 @@ Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD
 | T-021 | Phase 1 Runtime Depth & CLI (`ff_counter.fst`, DPI Active Queue, `--lint`/`--uvm-extract`/`--ai-models`) | ✅ COMPLETED (2026-12-21) |
 | T-022 | Phase 2 Scale & CI Coverage (`--max-memory`, `llvm-18-dev` CI job) | ✅ COMPLETED (2026-12-21) |
 | T-023 | SV/UVM Simulation & Waveform Accuracy (`VcdWriter`, `FstWriter` `vcd2fst`, `GenerateBlock`) | ✅ COMPLETED (2026-12-21) |
+| T-024 | LLVM Compiled-Kernel Runtime (`--sim compiled`, `.o` → `.so` → `dlopen`) | ✅ COMPLETED (2026-12-21) |
 
 For the **65% → 100% Commercial-Grade Roadmap** (`T-024`–`T-033`, `AI-017`–`AI-025`), see [COMMERCIAL_ROADMAP.md](eda-platform/docs/roadmap/COMMERCIAL_ROADMAP.md).
 
