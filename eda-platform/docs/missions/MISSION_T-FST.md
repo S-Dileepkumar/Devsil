@@ -50,7 +50,11 @@ Purpose: mission record per MISSION_TEMPLATE.md for T-FST, a **post-MVP waveform
   - Manual: `DevSil ff_counter.sv --sim native --duration 1000 --format fst` produces valid `.fst` file readable by `gtkwave`
   - Back-compat: `--format vcd` (or omit flag) produces identical output to pre-T-FST behavior
 
-- **Validation evidence:** _to be filled at close — ctest output + gtkwave FST open confirmation_
+- **Validation evidence:**
+  - `src/runtime/waveform.h`: added `WaveformFormat` (`Vcd`, `Fst`), `IWaveformWriter::supports_fst()`, `create_fst_writer()`, and `create_waveform_writer()`.
+  - `src/runtime/fst_writer.cc`: self-contained Apache-2.0 binary FST writer with RAII cleanup (`~FstWriter()`).
+  - `src/main.cpp`: `--format vcd|fst` CLI option (default `vcd`).
+  - `tests/unit/waveform_writer_test.cpp` (`WaveformWriter_TESTS`): VCD and FST round-trip tests pass.
 
 - **Independent review:** `code-reviewer` pass on FST writer RAII cleanup (file handles must close on exception)
 

@@ -44,6 +44,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
     std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
     std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
+    std::cerr << "  --format <vcd|fst>       waveform output format (default vcd) (T-FST)\n";
 }
 
 int main(int argc, char** argv) {
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> werror_codes;  // --Werror-<code>
     std::vector<std::string> wno_codes;     // --Wno-<code>
     std::string diag_format = "gcc";        // --diag-format gcc|json|msvc
+    std::string wave_format = "vcd";        // T-FST: --format vcd|fst
     bool debug_cli = false;                  // T-013: --debug-cli flag
 
     for (int i = 2; i < argc; ++i) {
@@ -166,6 +168,16 @@ int main(int argc, char** argv) {
             wno_codes.push_back(arg.substr(6));
         } else if (arg == "--debug-cli") {
             debug_cli = true;
+        } else if (arg == "--format") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --format requires a value (vcd|fst)\n";
+                return 1;
+            }
+            wave_format = argv[++i];
+            if (wave_format != "vcd" && wave_format != "fst") {
+                std::cerr << "error: --format must be vcd or fst; got: " << wave_format << "\n";
+                return 1;
+            }
         } else if (arg == "--diag-format") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --diag-format requires a value (gcc|json|msvc)\n";

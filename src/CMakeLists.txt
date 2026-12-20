@@ -38,6 +38,9 @@ add_library(devsil_core STATIC
     core/diagnostics.cc
     core/engine/engine.cc
     core/engine/checks.cc
+    uvm/uvm_extractor.cc
+    lint/sv_linter.cc
+    ai/ai_engine.cc
 )
 target_include_directories(devsil_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 devsil_set_target_warnings(devsil_core)
@@ -98,6 +101,7 @@ endif()
 # Runtime (static lib: sqlite3 symbols resolve at final-exe link time, so no
 # link here — the consumer provides DEV_SIL_SQLITE3_LIB).
 add_library(runtime STATIC runtime/simulator.cc runtime/vcd_writer.cc
+                           runtime/fst_writer.cc
                            runtime/verilator_engine.cc runtime/native_engine.cc
                            runtime/coverage.cc
                            runtime/dpi_runtime.cc

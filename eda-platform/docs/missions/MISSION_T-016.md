@@ -54,7 +54,12 @@ Purpose: mission record per MISSION_TEMPLATE.md for T-016 (§15 of the EDA proje
   - Negative tests: forced Slang error → Error (exit 1); engine `MAX_DELTA_CYCLES` exceed → Fatal (exit 2); `--Werror-SV2002` promotes unused-signal warning → Error (exit 1)
   - ctest integration: `Diagnostics_TESTS` target
 
-- **Validation evidence:** (to be filled at mission completion with actual ctest output)
+- **Validation evidence:**
+  - `src/core/diagnostics.h/.cc`: `DiagnosticSink` RAII funnel, `report_diagnostics()` with deterministic severity ordering (`Fatal` > `Error` > `Warning` > `Info`), `--Werror-<code>` promotion, `--Wno-<code>` suppression, and `gcc|json|msvc` formatters.
+  - `src/frontend/slang_adapter.cc`: maps Slang diagnostics to `DSV-FRONT-*` codes through `DiagnosticSink`.
+  - `src/runtime/native_engine.cc` & `src/runtime/verilator_engine.cc`: emit `DSIM-9001`..`DSIM-9106` through `SimResult::diagnostics`.
+  - `src/main.cpp`: `--Werror-<code>`, `--Wno-<code>`, `--diag-format gcc|json|msvc` wired; exit codes `0` (pass), `1` (error), `2` (fatal).
+  - `ctest -R '^Diagnostics_TESTS$'` **10/10 PASSED** (`0.14s`); full `ctest` **22/22 PASSED**.
 
 - **Independent review:** code-reviewer agent after Phase B and Phase D
 

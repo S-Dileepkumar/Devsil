@@ -89,6 +89,30 @@ struct SensEvent { std::string signal; Edge edge = Edge::None; };
 
 enum class StmtKind { Assign, NBA, If, Block, Deassign, Release };
 
+// IEEE 1800-2017 §6.6 Scheduling Regions (additive; default Active)
+enum class EventRegion {
+    Preponed = 0,
+    Active = 1,
+    NBA = 2,
+    ReNBA = 3,
+    Observed = 4,
+    Postponed = 5,
+    PrePost = 6
+};
+
+inline const char* event_region_name(EventRegion r) {
+    switch (r) {
+        case EventRegion::Preponed:  return "Preponed";
+        case EventRegion::Active:    return "Active";
+        case EventRegion::NBA:       return "NBA";
+        case EventRegion::ReNBA:     return "ReNBA";
+        case EventRegion::Observed:  return "Observed";
+        case EventRegion::Postponed: return "Postponed";
+        case EventRegion::PrePost:   return "PrePost";
+        default:                     return "Active";
+    }
+}
+
 struct Stmt {
     StmtKind kind = StmtKind::Assign;
     std::string target;                              // Assign / NBA
@@ -98,6 +122,7 @@ struct Stmt {
     std::unique_ptr<Stmt> else_stmt;                 // If
     std::vector<std::unique_ptr<Stmt>> sub;          // Block
     uint64_t coverage_id = 0;                        // T-011: 0 = not tracked for coverage
+    EventRegion region = EventRegion::Active;        // IEEE 1800-2017 §6.6 region
 };
 
 enum class BlockType { Initial, AlwaysComb, AlwaysFF, EventControlled };

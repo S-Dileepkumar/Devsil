@@ -16,6 +16,8 @@ struct WaveformEvent {
     std::string value;
 };
 
+enum class WaveformFormat { Vcd, Fst };
+
 class IWaveformWriter {
 public:
     virtual ~IWaveformWriter() = default;
@@ -24,10 +26,14 @@ public:
     virtual void write_event(const WaveformEvent& event)                       = 0;
     virtual void write_events(const std::vector<WaveformEvent>& events)        = 0;
     virtual bool close()                                                       = 0;
+    // T-FST: additive capability query (default false for VCD/test mocks)
+    virtual bool supports_fst() const { return false; }
 };
 
-// Factory function
+// Factory functions
 std::unique_ptr<IWaveformWriter> create_vcd_writer();
+std::unique_ptr<IWaveformWriter> create_fst_writer();
+std::unique_ptr<IWaveformWriter> create_waveform_writer(WaveformFormat fmt);
 
 }  // namespace runtime
 }  // namespace devsil

@@ -66,6 +66,15 @@ add_devsil_test(random_solver_test unit/random_solver_test.cpp)
 # T-013: interactive CLI mid-simulation debugging
 add_devsil_test(interactive_cli_test unit/interactive_cli_test.cpp)
 
+# T-FST: dual-mode VCD/FST waveform writer tests
+add_devsil_test(waveform_writer_test unit/waveform_writer_test.cpp)
+
+# UVM & IEEE 1800-2017 Conformance tests (EventRegion, UVM bridge, SV linter)
+add_devsil_test(conformance_test unit/conformance_test.cpp)
+
+# AI-016: Independent AI Engine tests
+add_devsil_test(ai_engine_test unit/ai_engine_test.cpp)
+
 # T-017: DPI-C toolchain, elaboration adapter, and runtime bridge
 add_devsil_test(dpi_test unit/dpi_test.cpp)
 
@@ -108,6 +117,12 @@ add_test(NAME NativeAutoClock_TESTS COMMAND native_auto_clock_test)
 add_test(NAME RandomSolver_TESTS COMMAND random_solver_test)
 # T-013
 add_test(NAME InteractiveCLI_TESTS COMMAND interactive_cli_test)
+# T-FST
+add_test(NAME WaveformWriter_TESTS COMMAND waveform_writer_test)
+# UVM & IEEE Conformance
+add_test(NAME Conformance_TESTS COMMAND conformance_test)
+# AI-016
+add_test(NAME AiEngine_TESTS COMMAND ai_engine_test)
 # T-017
 add_test(NAME DPI_TESTS COMMAND dpi_test)
 set_tests_properties(DPI_TESTS PROPERTIES
