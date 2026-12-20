@@ -31,7 +31,8 @@ Build a **modular, Apache-2.0 RTL-to-simulation workbench** that:
 - Produces a clean, additive IR representing modules, ports, instances, and procedural blocks.
 - Simulates designs in-process with a cycle-accurate native engine implementing IEEE 1800-2017 scheduling semantics (Active / NBA / Reactive regions, MAX_DELTA_CYCLES guard).
 - Optionally delegates to Verilator as an external process for parity reference.
-- Emits VCD waveforms for post-simulation inspection.
+- Emits VCD and binary FST (`--format vcd|fst`) waveforms for post-simulation inspection.
+- Provides unified diagnostics (`--Werror-`, `--Wno-`, `--diag-format`), DPI-C/C++ external-process bridge, UVM testbench extraction, SV linting with safe backup/undo, and an optional external Ollama AI engine (`AI-016`).
 
 ---
 
@@ -49,13 +50,22 @@ src/
 │   └── stub_frontend.cc  # Stub adapter (DEV_SIL_FRONTEND_STUB)
 ├── compiler/
 │   ├── backend.h         # Backend interface
+│   ├── c_toolchain.cc    # External C/C++ toolchain adapter (T-017)
 │   ├── llvm_emitter.cc   # LLVM codegen (REAL, DEV_SIL_BACKEND_REAL)
 │   └── stub_backend.cc   # Stub backend (DEV_SIL_BACKEND_STUB)
+├── uvm/
+│   └── uvm_extractor.cc  # UVM hierarchy & stimulus extraction bridge
+├── lint/
+│   └── sv_linter.cc      # SystemVerilog linter & safe backup/undo
+├── ai/
+│   └── ai_engine.cc      # Ollama external-process AI engine (AI-016)
 └── runtime/
     ├── engine.h          # ISimulationEngine interface
     ├── native_engine.cc  # Delta-cycle scheduler (IEEE 1800-2017 regions)
     ├── verilator_engine.cc  # External-process Verilator driver
-    └── waveform.h        # VCD writer
+    ├── dpi_runtime.cc    # DPI-C dlopen/dlsym runtime bridge (T-017)
+    ├── fst_writer.cc     # Binary FST waveform writer (T-FST)
+    └── waveform.h        # Dual-mode VCD/FST writer interface
 ```
 
 ### Key design constraints
@@ -253,7 +263,7 @@ ctest --output-on-failure
 ctest -R NativeEngine_TESTS -V
 ```
 
-Current status (T-007 complete): **8/8 tests PASS**, ~159 s wall time.
+Current status (T-018 & AI-016 complete): **25/25 CTest suites PASS** (full real build) and **20/20 non-Verilator suites PASS** (CI stub `Release` build).
 
 Integration sanity:
 
@@ -345,9 +355,14 @@ Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD
 | T-010 | Multi-Language Support (unified model) | ✅ COMPLETED (2026-12-10) |
 | T-011 | All-in-One Coverage DB | ✅ COMPLETED |
 | T-012 | Built-In Random Solver | ✅ COMPLETED |
-| T-013 | Interactive CLI Debugger | 🔵 NOT STARTED |
-| T-014 | Save & Restore State Persistence | 🔵 NOT STARTED |
-| **T-FST** | **FST Waveform Format (Post-MVP)** | **🟡 PROPOSED — Post-MVP** |
+| T-013 | Interactive CLI Debugger | ✅ COMPLETED (2026-12-17) |
+| T-014 | Save & Restore State Persistence | ✅ COMPLETED (2026-12-17) |
+| T-015 | HTML5 Waveform Viewer Prototype | ✅ COMPLETED (2026-12-17) |
+| T-016 | Unified Diagnostics (`DSV-`, `DSIM-`, CLI policy) | ✅ COMPLETED (2026-12-21) |
+| T-017 | Multi-Language Support (Verilog-1364 + C/C++ DPI-C) | ✅ COMPLETED (2026-12-21) |
+| **T-FST** | **Dual-Mode VCD + Binary FST Waveform Writer** | **✅ COMPLETED (2026-12-21)** |
+| T-018 | UVM & IEEE Conformance Expansion (`EventRegion`, UVM, Linter) | ✅ COMPLETED (2026-12-21) |
+| AI-016 | Independent AI Engine (Ollama External Process) | ✅ COMPLETED (2026-12-21) |
 
 Dependency chain: each mission gates the next; founder approval required before transitioning from PROPOSED to WORKING.
 

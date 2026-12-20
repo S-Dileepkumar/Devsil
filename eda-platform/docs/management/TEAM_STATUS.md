@@ -43,7 +43,9 @@ Purpose / Behaviour / Files governed / Risk).
 
 | Item | Status | As of |
 |---|---|---|
-| MVP prototype (Mission 003 scope) | COMPLETED (LAST REPORTED green — re-verify) | 2026-11-26 |
-| Real Slang frontend adapter (Phase A) | COMPLETED (LAST REPORTED green — re-verify) | 2026-11-26 |
-| LLVM backend (Phase B) | COMPLETED (Phases 1–6 verified 2026-12-10, ctest 14/14 PASSED) | 2026-12-10 |
-| Simulation runtime (Phase C) | COMPLETED (Phases 0–5 + auto-clock 2026-12-06, full ctest 19/19 PASS, ctdriver parity + NativeAutoClock) | 2026-12-13 |
+| MVP prototype (Mission 003 scope) | COMPLETED | 2026-11-26 |
+| Real Slang frontend adapter (Phase A) | COMPLETED | 2026-11-26 |
+| LLVM backend (Phase B) | COMPLETED (Phases 1–6 verified, `Codegen_TESTS` + `CodegenNativeVcd_TESTS` PASS) | 2026-12-10 |
+| Simulation runtime (Phase C) | COMPLETED (native + Verilator parity + auto-clock + coverage + solver + CLI + save/restore + FST) | 2026-12-21 |
+| Multi-language & DPI-C (T-016, T-017) | COMPLETED (Unified diagnostics + C/C++ toolchain + DPI adapter/runtime, `DPI_TESTS` 6/6 PASS) | 2026-12-21 |
+| UVM & IEEE Conformance + AI-016 (T-018, AI-016) | COMPLETED (`EventRegion` §6.6, UVM bridge, SV linter, Ollama engine; `ctest` **25/25 PASS**) | 2026-12-21 |
