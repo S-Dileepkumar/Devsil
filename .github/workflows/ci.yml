@@ -30,6 +30,8 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Run CTest
+        env:
+          DEV_SIL_VERILATOR_ROOT: /usr
         run: ctest --test-dir build --output-on-failure -j"$(nproc)"
 
   build-and-test-llvm:
@@ -57,6 +59,8 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Run CTest (with LLVM)
+        env:
+          DEV_SIL_VERILATOR_ROOT: /usr
         run: ctest --test-dir build --output-on-failure -j"$(nproc)"
 
       - name: Verify Release Package Layout (T-033)

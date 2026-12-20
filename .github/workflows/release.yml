@@ -35,6 +35,8 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Run full CTest suite (must 100% pass before release)
+        env:
+          DEV_SIL_VERILATOR_ROOT: /usr
         run: ctest --test-dir build --output-on-failure -j"$(nproc)"
 
       - name: Package release archive

@@ -86,6 +86,12 @@ static std::string verilator_root() {
     if (env != nullptr && *env != '\0') {
         return env;
     }
+    if (fs::exists("/tools/verilator/5.050/bin/verilator")) {
+        return "/tools/verilator/5.050";
+    }
+    if (fs::exists("/usr/bin/verilator")) {
+        return "/usr";
+    }
     return "/tools/verilator/5.050";
 }
 
@@ -153,7 +159,7 @@ public:
 
         // ---- 1. Generate the C++ model ----
         std::string codegen_cmd =
-            std::string(bin) + " --cc --trace-vcd --top-module "
+            std::string(bin) + " --cc --trace --top-module "
             + shell_quoted(config.top_module) + " --Mdir "
             + shell_quoted(mdir) + " " + shell_quoted(config.source_file)
             + " 2>&1";
