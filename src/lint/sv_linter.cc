@@ -53,6 +53,27 @@ LintReport lint_file(const std::string& sv_path) {
             d.auto_fixable = false;
             report.diagnostics.push_back(d);
         }
+        if (line.find("always_ff") != std::string::npos && line.find(" = ") != std::string::npos &&
+            line.find(" <= ") == std::string::npos) {
+            LintDiagnostic d;
+            d.rule_id = "SV5001";
+            d.severity = LintSeverity::Warning;
+            d.risk = RiskLevel::Level2Medium;
+            d.line = ln;
+            d.message = "Blocking assignment inside always_ff; prefer non-blocking '<='";
+            d.auto_fixable = false;
+            report.diagnostics.push_back(d);
+        }
+        if (line.find("always_latch") != std::string::npos) {
+            LintDiagnostic d;
+            d.rule_id = "SV6001";
+            d.severity = LintSeverity::Info;
+            d.risk = RiskLevel::Level1Safe;
+            d.line = ln;
+            d.message = "Explicit latch block detected (review CDC/timing intent)";
+            d.auto_fixable = false;
+            report.diagnostics.push_back(d);
+        }
         if (line.find("`timescale") == std::string::npos && ln == 1 &&
             line.find("module ") != std::string::npos) {
             LintDiagnostic d;

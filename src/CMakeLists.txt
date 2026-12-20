@@ -104,6 +104,7 @@ add_library(runtime STATIC runtime/simulator.cc runtime/vcd_writer.cc
                            runtime/fst_writer.cc
                            runtime/verilator_engine.cc runtime/native_engine.cc
                            runtime/compiled_kernel.cc
+                           runtime/sv_oop_runtime.cc
                            runtime/coverage.cc
                            runtime/dpi_runtime.cc
                            sim/random_solver.cc)

@@ -58,3 +58,9 @@ jobs:
 
       - name: Run CTest (with LLVM)
         run: ctest --test-dir build --output-on-failure -j"$(nproc)"
+
+      - name: Verify Release Package Layout (T-033)
+        run: |
+          cmake --install build --prefix build/pkg
+          test -x build/pkg/bin/DevSil
+

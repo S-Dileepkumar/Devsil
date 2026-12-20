@@ -81,6 +81,9 @@ add_devsil_test(sv_operators_4state_test unit/sv_operators_4state_test.cpp)
 # T-026: live DPI-C Active-region queue & Observed-region SVA runtime
 add_devsil_test(dpi_sva_runtime_test unit/dpi_sva_runtime_test.cpp)
 
+# T-027..T-033 & AI-017..025: Commercial Roadmap verification suite
+add_devsil_test(commercial_roadmap_test unit/commercial_roadmap_test.cpp)
+
 # T-017: DPI-C toolchain, elaboration adapter, and runtime bridge
 add_devsil_test(dpi_test unit/dpi_test.cpp)
 
@@ -138,6 +141,8 @@ add_test(NAME AiEngine_TESTS COMMAND ai_engine_test)
 add_test(NAME SvOperators4State_TESTS COMMAND sv_operators_4state_test)
 # T-026
 add_test(NAME DpiSvaRuntime_TESTS COMMAND dpi_sva_runtime_test)
+# T-027..T-033 & AI-017..025
+add_test(NAME CommercialRoadmap_TESTS COMMAND commercial_roadmap_test)
 # T-017
 add_test(NAME DPI_TESTS COMMAND dpi_test)
 set_tests_properties(DPI_TESTS PROPERTIES

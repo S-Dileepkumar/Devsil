@@ -17,5 +17,8 @@
 - **T-024:** LLVM Compiled-Kernel Runtime — `CompiledSimEngine` (`.o` → `.so` → `dlopen`), `--sim compiled` CLI, and `CompiledKernel_TESTS` PASS (`0.37s`).
 - **T-025:** 4-State X/Z & Full SV Operators — `--4state` CLI, IEEE 1800 X/Z propagation, `always_latch`, `case`/`casez`/`casex` nested `If` lowering, `for`/`while` lowering, and `SvOperators4State_TESTS` PASS (`0.21s`).
 - **T-026:** Live DPI-C & SVA Runtime (**Phase A Complete**) — `flush_dpi_active_queue()` in `Region::Active`, `StmtKind::Assert`/`Cover` Observed-region eval (`DSV-5001`), `NativeSignalValue` ODR fix, and `DpiSvaRuntime_TESTS` PASS (`0.06s`).
+- **T-027..T-029:** **Phase B Complete** — `SvClassRegistry` OOP/virtual dispatch, `SvVirtualInterface`, dynamic containers, `SvConstraintSolver` (`randomize()`), `UvmPhaseRunner` + `UvmConfigDb`.
+- **T-030..T-032:** **Phase C Complete** — `StaticPartitioner` + param hash, `MergedCoverageDb` (JSON/HTML), `SV5001`/`SV6001` lint rules.
+- **T-033, AI-017..025:** **Phase D Complete** — CI release package check (`cmake --install`), `AiPlatformRouter` + `SimOracleValidation` (`CommercialRoadmap_TESTS` PASS, `0.04s`).
 - **Repo / CI:** `.gitignore` cleaned, `.github/workflows/ci.yml` added, stub `Release` CI verified, `scripts/git_sync.sh` added.
 - **Full CTest:** `25/25` suites PASS.
