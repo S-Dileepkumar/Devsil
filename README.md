@@ -370,6 +370,7 @@ Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD
 | T-023 | SV/UVM Simulation & Waveform Accuracy (`VcdWriter`, `FstWriter` `vcd2fst`, `GenerateBlock`) | ✅ COMPLETED (2026-12-21) |
 | T-024 | LLVM Compiled-Kernel Runtime (`--sim compiled`, `.o` → `.so` → `dlopen`) | ✅ COMPLETED (2026-12-21) |
 | T-025 | 4-State X/Z & Full SV Operators (`--4state`, `case`/`casez`/`casex`, `always_latch`, `for`/`while`) | ✅ COMPLETED (2026-12-21) |
+| T-026 | Live DPI-C & SVA Runtime (`ActiveRegionDpiQueue` + `Observed` SVA `DSV-5001`) — **Phase A Complete** | ✅ COMPLETED (2026-12-21) |
 
 For the **65% → 100% Commercial-Grade Roadmap** (`T-024`–`T-033`, `AI-017`–`AI-025`), see [COMMERCIAL_ROADMAP.md](eda-platform/docs/roadmap/COMMERCIAL_ROADMAP.md).
 

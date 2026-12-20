@@ -12,6 +12,7 @@
 #include "engine.h"
 #include "waveform.h"
 #include "coverage.h"
+#include "dpi_runtime.h"
 #include "../core/ir.h"
 #include "../core/diagnostics.h"
 #include "../sim/random_solver.h"
@@ -30,6 +31,8 @@
 
 namespace devsil {
 namespace runtime {
+
+namespace {
 
 enum class Region : uint8_t {
     Active = 0,
@@ -77,7 +80,7 @@ struct Process {
     std::unordered_map<std::string, uint64_t> last_clock_value;
 };
 
-struct SignalValue {
+struct NativeSignalValue {
     uint64_t value = 0;
     uint64_t x_mask = 0;  // T-025: 1 = bit is X (unknown)
     uint64_t z_mask = 0;  // T-025: 1 = bit is Z (high-Z)
@@ -90,6 +93,8 @@ struct Eval4State {
     uint64_t x_mask = 0;
     uint64_t z_mask = 0;
 };
+
+}  // namespace
 
 class NativeSimEngine : public ISimulationEngine {
 public:
@@ -522,7 +527,8 @@ public:
 
 private:
     bool enable_4state_ = false;
-    std::unordered_map<std::string, SignalValue> signals_;
+    std::vector<const ir::Stmt*> observed_sva_;
+    std::unordered_map<std::string, NativeSignalValue> signals_;
     // T-P0 parity: child-module port names whose waveform events are suppressed
     // (Verilator VCD aliases them to the parent-side net's single $var ID).
     std::unordered_set<std::string> wave_suppressed_;
@@ -588,7 +594,7 @@ private:
             uint64_t init_x = enable_4state_
                 ? ((sig.width >= 64) ? ~0ULL : ((1ULL << sig.width) - 1))
                 : 0;
-            signals_[full_name] = SignalValue{0, init_x, 0, sig.width, false};
+            signals_[full_name] = NativeSignalValue{0, init_x, 0, sig.width, false};
         }
         // Add port signals for evaluation.
         // Inputs are externally driven by testbench (default 0); outputs are
@@ -598,7 +604,7 @@ private:
             uint64_t init_x = enable_4state_
                 ? ((port.width >= 64) ? ~0ULL : ((1ULL << port.width) - 1))
                 : 0;
-            signals_[full_name] = SignalValue{0, init_x, 0, port.width, false};
+            signals_[full_name] = NativeSignalValue{0, init_x, 0, port.width, false};
             // T-P0 parity: child-module ports are aliased in Verilator VCD to the
             // parent-side net (direct connections share one $var ID). Keep them in
             // signals_ for simulation but suppress their waveform events; the
@@ -839,6 +845,12 @@ private:
                 for (const auto& sub : stmt->sub) {
                     execute_stmt(sub.get(), proc_name);
                 }
+                break;
+            }
+            case ir::StmtKind::Assert:
+            case ir::StmtKind::Cover: {
+                // IEEE 1800-2017 §16: defer SVA property evaluation to Observed region
+                observed_sva_.push_back(stmt);
                 break;
             }
             case ir::StmtKind::Deassign: {
@@ -1178,6 +1190,15 @@ private:
                 }
             }
 
+            // T-026: Flush queued DPI-C calls at the Active-region boundary (IEEE 1800 §35)
+            if (region == Region::Active) {
+                size_t dpi_ran = flush_dpi_active_queue();
+                if (dpi_ran > 0) {
+                    result.total_events_processed += dpi_ran;
+                    processed_any = true;
+                }
+            }
+
             // After NBA region: commit pending non-blocking assignments
             if (region == Region::NBA) {
                 apply_nba_updates();
@@ -1207,6 +1228,39 @@ private:
         // T-P0: after all regions settled, propagate instance port bindings so
         // out-wires reach top scope and in-port expressions reach instances.
         propagate_port_bindings();
+
+        // T-026: Observed region — evaluate queued SVA assert/cover statements
+        if (!observed_sva_.empty()) {
+            std::vector<const ir::Stmt*> sva_batch;
+            sva_batch.swap(observed_sva_);
+            for (const ir::Stmt* stmt : sva_batch) {
+                if (!stmt || !stmt->cond) continue;
+                Eval4State ev = eval_expr_4state(stmt->cond.get());
+                const bool unknown = ((ev.x_mask | ev.z_mask) != 0);
+                const bool passed = (!unknown && ev.val != 0);
+                if (stmt->kind == ir::StmtKind::Assert) {
+                    if (!passed) {
+                        ir::Diagnostic d;
+                        d.severity = ir::Diagnostic::Severity::Error;
+                        d.code = "DSV-5001";
+                        d.loc = {"", 0, 0};
+                        d.message = stmt->target.empty()
+                            ? "SVA assertion failed at " + std::to_string(time_ns) + " ns"
+                            : "SVA assertion '" + stmt->target + "' failed at " +
+                                  std::to_string(time_ns) + " ns";
+                        d.ieee_clause = 16;
+                        result.diagnostics.push_back(std::move(d));
+                        result.status = SimResult::Status::Fail;
+                    }
+                    ++result.total_events_processed;
+                } else if (stmt->kind == ir::StmtKind::Cover) {
+                    if (passed) {
+                        if (coverage_) coverage_->record_hit(stmt->coverage_id);
+                        ++result.total_events_processed;
+                    }
+                }
+            }
+        }
         return processed_any;
     }
 

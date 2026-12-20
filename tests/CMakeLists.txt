@@ -78,6 +78,9 @@ add_devsil_test(ai_engine_test unit/ai_engine_test.cpp)
 # T-025: 4-state X/Z propagation and SV operators (case, always_latch)
 add_devsil_test(sv_operators_4state_test unit/sv_operators_4state_test.cpp)
 
+# T-026: live DPI-C Active-region queue & Observed-region SVA runtime
+add_devsil_test(dpi_sva_runtime_test unit/dpi_sva_runtime_test.cpp)
+
 # T-017: DPI-C toolchain, elaboration adapter, and runtime bridge
 add_devsil_test(dpi_test unit/dpi_test.cpp)
 
@@ -133,6 +136,8 @@ set_tests_properties(Conformance_TESTS PROPERTIES
 add_test(NAME AiEngine_TESTS COMMAND ai_engine_test)
 # T-025
 add_test(NAME SvOperators4State_TESTS COMMAND sv_operators_4state_test)
+# T-026
+add_test(NAME DpiSvaRuntime_TESTS COMMAND dpi_sva_runtime_test)
 # T-017
 add_test(NAME DPI_TESTS COMMAND dpi_test)
 set_tests_properties(DPI_TESTS PROPERTIES

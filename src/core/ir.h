@@ -87,7 +87,7 @@ struct Expr {
 enum class Edge { None, Pos, Neg, Both };
 struct SensEvent { std::string signal; Edge edge = Edge::None; };
 
-enum class StmtKind { Assign, NBA, If, Block, Deassign, Release };
+enum class StmtKind { Assign, NBA, If, Block, Deassign, Release, Assert, Cover };
 
 // IEEE 1800-2017 §6.6 Scheduling Regions (additive; default Active)
 enum class EventRegion {
