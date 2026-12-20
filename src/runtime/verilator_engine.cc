@@ -159,7 +159,7 @@ public:
 
         // ---- 1. Generate the C++ model ----
         std::string codegen_cmd =
-            std::string(bin) + " --cc --trace --top-module "
+            std::string(bin) + " --cc --trace -Wno-WIDTHEXPAND --top-module "
             + shell_quoted(config.top_module) + " --Mdir "
             + shell_quoted(mdir) + " " + shell_quoted(config.source_file)
             + " 2>&1";
