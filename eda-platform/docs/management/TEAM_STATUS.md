@@ -48,4 +48,5 @@ Purpose / Behaviour / Files governed / Risk).
 | LLVM backend (Phase B) | COMPLETED (Phases 1–6 verified, `Codegen_TESTS` + `CodegenNativeVcd_TESTS` PASS) | 2026-12-10 |
 | Simulation runtime (Phase C) | COMPLETED (native + Verilator parity + auto-clock + coverage + solver + CLI + save/restore + FST) | 2026-12-21 |
 | Multi-language & DPI-C (T-016, T-017) | COMPLETED (Unified diagnostics + C/C++ toolchain + DPI adapter/runtime, `DPI_TESTS` 6/6 PASS) | 2026-12-21 |
-| UVM & IEEE Conformance + AI-016 (T-018, AI-016) | COMPLETED (`EventRegion` §6.6, UVM bridge, SV linter, Ollama engine; `ctest` **25/25 PASS**) | 2026-12-21 |
+| UVM & IEEE Conformance + AI-016 (T-018, AI-016) | COMPLETED (`EventRegion` §6.6, UVM bridge, SV linter, Ollama engine) | 2026-12-21 |
+| Commercial Roadmap Phases A–D & T-034 (`v0.1.0`) | COMPLETED (**29/29 CTest PASS**, `sv-tests` **609/644 = 94.6%**, `verilator-verification` **77/147 = 52.4%**, `release.yml` gated) | 2026-12-21 |
