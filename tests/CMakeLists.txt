@@ -75,6 +75,9 @@ add_devsil_test(conformance_test unit/conformance_test.cpp)
 # AI-016: Independent AI Engine tests
 add_devsil_test(ai_engine_test unit/ai_engine_test.cpp)
 
+# T-025: 4-state X/Z propagation and SV operators (case, always_latch)
+add_devsil_test(sv_operators_4state_test unit/sv_operators_4state_test.cpp)
+
 # T-017: DPI-C toolchain, elaboration adapter, and runtime bridge
 add_devsil_test(dpi_test unit/dpi_test.cpp)
 
@@ -128,6 +131,8 @@ set_tests_properties(Conformance_TESTS PROPERTIES
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 # AI-016
 add_test(NAME AiEngine_TESTS COMMAND ai_engine_test)
+# T-025
+add_test(NAME SvOperators4State_TESTS COMMAND sv_operators_4state_test)
 # T-017
 add_test(NAME DPI_TESTS COMMAND dpi_test)
 set_tests_properties(DPI_TESTS PROPERTIES

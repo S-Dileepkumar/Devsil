@@ -52,6 +52,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  --coverage               enable coverage collection during --sim native (T-011)\n";
     std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
     std::cerr << "  --max-memory <MiB>       coverage DB LRU memory cap in MiB (T-022)\n";
+    std::cerr << "  --4state                 enable 4-state (0/1/X/Z) propagation (T-025)\n";
     std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
     std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
     std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
@@ -102,6 +103,7 @@ int main(int argc, char** argv) {
     bool lint_undo = false;
     bool run_uvm_extract = false;
     bool show_ai_models = false;
+    bool enable_4state = false;              // T-025: --4state flag
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -288,6 +290,8 @@ int main(int argc, char** argv) {
             run_uvm_extract = true;
         } else if (arg == "--ai-models") {
             show_ai_models = true;
+        } else if (arg == "--4state") {
+            enable_4state = true;
         } else if (arg == "--format") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --format requires a value (vcd|fst)\n";
@@ -634,6 +638,7 @@ int main(int argc, char** argv) {
     config.coverage_enabled = coverage_enabled && (sim_backend == "native");
     config.coverage_output = coverage_output;
     config.max_memory_mib = max_memory_mib;
+    config.enable_4state = enable_4state;
     // T-013: debug CLI
     config.debug_cli = debug_cli;
 

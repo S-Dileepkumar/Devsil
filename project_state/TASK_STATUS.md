@@ -15,5 +15,6 @@
 - **T-022:** Phase 2 Scale & CI Coverage — `--max-memory` coverage LRU wiring and `llvm-18-dev` CI job (`ctest` 25/25 PASS).
 - **T-023:** SV/UVM Simulation & Waveform Accuracy — IEEE 1364 `VcdWriter` fix, `FstWriter` `vcd2fst` packing (`fst2vcd` verified), `GenerateBlock` AST extraction, and top-module waveform naming (`NativeVerilatorParity_TESTS` PASS).
 - **T-024:** LLVM Compiled-Kernel Runtime — `CompiledSimEngine` (`.o` → `.so` → `dlopen`), `--sim compiled` CLI, and `CompiledKernel_TESTS` PASS (`0.37s`).
+- **T-025:** 4-State X/Z & Full SV Operators — `--4state` CLI, IEEE 1800 X/Z propagation, `always_latch`, `case`/`casez`/`casex` nested `If` lowering, `for`/`while` lowering, and `SvOperators4State_TESTS` PASS (`0.21s`).
 - **Repo / CI:** `.gitignore` cleaned, `.github/workflows/ci.yml` added, stub `Release` CI verified, `scripts/git_sync.sh` added.
 - **Full CTest:** `25/25` suites PASS.

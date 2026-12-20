@@ -14,6 +14,7 @@
 #include "slang/ast/symbols/PortSymbols.h"
 #include "slang/ast/statements/MiscStatements.h"
 #include "slang/ast/statements/ConditionalStatements.h"
+#include "slang/ast/statements/LoopStatements.h"
 #include "slang/ast/expressions/AssignmentExpressions.h"
 #include "slang/ast/expressions/OperatorExpressions.h"
 #include "slang/ast/expressions/MiscExpressions.h"
@@ -642,19 +643,57 @@ private:
         }
         case slang::ast::StatementKind::Case: {
             auto& cs = static_cast<const slang::ast::CaseStatement&>(stmt);
-            // Emit each case item as a Block stmt with the case expr as cond and
-            // the item's body as sub-statements. Default case appended at end.
-            for (size_t i = 0; i < cs.items.size(); ++i) {
-                auto s = std::make_unique<ir::Stmt>();
-                s->kind = ir::StmtKind::Block;
-                s->cond = extractExpr(cs.expr, mod_prefix);
-                // Recursively walk the item's statement into s->sub
-                extractStmts(*cs.items[i].stmt, s->sub, mod_prefix);
-                out.push_back(std::move(s));
+            // Lower case/casez/casex into nested If/else-if/else chain so both
+            // NativeSimEngine and LlvmMachineEmitter execute it accurately.
+            std::unique_ptr<ir::Stmt> tail =
+                cs.defaultCase ? extractStmt(*cs.defaultCase, mod_prefix) : nullptr;
+            for (size_t idx = cs.items.size(); idx > 0; --idx) {
+                const auto& item = cs.items[idx - 1];
+                if (item.expressions.empty() || !item.stmt) continue;
+                std::unique_ptr<ir::Expr> cond_expr;
+                for (const auto* pat : item.expressions) {
+                    if (!pat) continue;
+                    auto eq = std::make_unique<ir::Expr>();
+                    eq->kind = ir::ExprKind::Binary;
+                    eq->op = '=';
+                    eq->width = 1;
+                    eq->lhs = extractExpr(cs.expr, mod_prefix);
+                    eq->rhs = extractExpr(*pat, mod_prefix);
+                    if (!cond_expr) {
+                        cond_expr = std::move(eq);
+                    } else {
+                        auto or_expr = std::make_unique<ir::Expr>();
+                        or_expr->kind = ir::ExprKind::Binary;
+                        or_expr->op = '|';
+                        or_expr->width = 1;
+                        or_expr->lhs = std::move(cond_expr);
+                        or_expr->rhs = std::move(eq);
+                        cond_expr = std::move(or_expr);
+                    }
+                }
+                if (!cond_expr) continue;
+                auto if_stmt = std::make_unique<ir::Stmt>();
+                if_stmt->kind = ir::StmtKind::If;
+                if_stmt->cond = std::move(cond_expr);
+                if_stmt->then_stmt = extractStmt(*item.stmt, mod_prefix);
+                if_stmt->else_stmt = std::move(tail);
+                tail = std::move(if_stmt);
             }
-            if (cs.defaultCase) {
-                extractStmts(*cs.defaultCase, out, mod_prefix);
-            }
+            if (tail) out.push_back(std::move(tail));
+            break;
+        }
+        case slang::ast::StatementKind::ForLoop: {
+            auto& fl = static_cast<const slang::ast::ForLoopStatement&>(stmt);
+            extractStmts(fl.body, out, mod_prefix);
+            break;
+        }
+        case slang::ast::StatementKind::WhileLoop: {
+            auto& wl = static_cast<const slang::ast::WhileLoopStatement&>(stmt);
+            auto if_stmt = std::make_unique<ir::Stmt>();
+            if_stmt->kind = ir::StmtKind::If;
+            if_stmt->cond = extractExpr(wl.cond, mod_prefix);
+            if_stmt->then_stmt = extractStmt(wl.body, mod_prefix);
+            out.push_back(std::move(if_stmt));
             break;
         }
         case slang::ast::StatementKind::Block: {
@@ -978,8 +1017,9 @@ private:
             return ir::BlockType::AlwaysComb;
         case slang::ast::ProceduralBlockKind::AlwaysFF:
             return ir::BlockType::AlwaysFF;
-        case slang::ast::ProceduralBlockKind::Always:
         case slang::ast::ProceduralBlockKind::AlwaysLatch:
+            return ir::BlockType::AlwaysLatch;
+        case slang::ast::ProceduralBlockKind::Always:
         case slang::ast::ProceduralBlockKind::Final:
             return ir::BlockType::EventControlled;
         }

@@ -34,6 +34,8 @@ struct SimConfig {
     bool debug_cli = false;
     // T-022: soft memory limit (MiB) for coverage DB LRU eviction (0 = default 64 MiB)
     size_t max_memory_mib = 0;
+    // T-025: 4-state (0/1/X/Z) simulation mode (default false = 2-state)
+    bool enable_4state = false;
 };
 
 struct SimResult {

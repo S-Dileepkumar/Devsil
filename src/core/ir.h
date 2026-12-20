@@ -125,7 +125,7 @@ struct Stmt {
     EventRegion region = EventRegion::Active;        // IEEE 1800-2017 §6.6 region
 };
 
-enum class BlockType { Initial, AlwaysComb, AlwaysFF, EventControlled };
+enum class BlockType { Initial, AlwaysComb, AlwaysFF, AlwaysLatch, EventControlled };
 
 struct ProceduralBlock {
     BlockType type = BlockType::AlwaysComb;

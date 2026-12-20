@@ -58,6 +58,8 @@ struct Event {
 struct NbaUpdate {
     std::string signal_name;
     uint64_t value;
+    uint64_t x_mask = 0;
+    uint64_t z_mask = 0;
     int width;
     ir::SourceLocation loc;
 };
@@ -77,8 +79,16 @@ struct Process {
 
 struct SignalValue {
     uint64_t value = 0;
+    uint64_t x_mask = 0;  // T-025: 1 = bit is X (unknown)
+    uint64_t z_mask = 0;  // T-025: 1 = bit is Z (high-Z)
     int width = 1;
     bool is_reg = false;
+};
+
+struct Eval4State {
+    uint64_t val = 0;
+    uint64_t x_mask = 0;
+    uint64_t z_mask = 0;
 };
 
 class NativeSimEngine : public ISimulationEngine {
@@ -104,6 +114,7 @@ public:
         result.final_time_ns = 0;
         result.total_events_processed = 0;
         result.delta_cycles_exercised = 0;
+        enable_4state_ = config.enable_4state;
 
         // T-011: build the coverage DB up-front so early-exit paths still flush.
         coverage_.reset();
@@ -181,7 +192,7 @@ public:
             initial_events.reserve(signals_.size());
             for (const auto& [name, sig] : signals_) {
                 if (wave_suppressed_.count(name)) continue;
-                std::string val_str = format_vcd_value(sig.value, sig.width);
+                std::string val_str = format_vcd_value(sig.value, sig.width, sig.x_mask, sig.z_mask);
                 initial_events.push_back({0, name, val_str});
             }
             wave_writer_->write_events(initial_events);
@@ -337,10 +348,28 @@ public:
             auto value_str = arg.substr(eq_pos + 1);
             auto it = signals_.find(name);
             if (it != signals_.end()) {
+                if (value_str == "x" || value_str == "X") {
+                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((1ULL << it->second.width) - 1);
+                    it->second.value = 0;
+                    it->second.x_mask = mask;
+                    it->second.z_mask = 0;
+                    std::cout << "Forced " << name << " = x" << std::endl;
+                    return true;
+                }
+                if (value_str == "z" || value_str == "Z") {
+                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((1ULL << it->second.width) - 1);
+                    it->second.value = 0;
+                    it->second.x_mask = 0;
+                    it->second.z_mask = mask;
+                    std::cout << "Forced " << name << " = z" << std::endl;
+                    return true;
+                }
                 // Parse unsigned integer value matching signal width
                 uint64_t val = 0;
                 try { val = std::stoull(value_str); } catch (...) { /* keep 0 */ }
                 it->second.value = val;
+                it->second.x_mask = 0;
+                it->second.z_mask = 0;
                 std::cout << "Forced " << name << " = " << val << std::endl;
                 return true;
             }
@@ -492,6 +521,7 @@ public:
     }
 
 private:
+    bool enable_4state_ = false;
     std::unordered_map<std::string, SignalValue> signals_;
     // T-P0 parity: child-module port names whose waveform events are suppressed
     // (Verilator VCD aliases them to the parent-side net's single $var ID).
@@ -555,14 +585,20 @@ private:
 
         for (const auto& sig : mod.signals) {
             std::string full_name = hier_prefix + "." + sig.name;
-            signals_[full_name] = SignalValue{0, sig.width, false};
+            uint64_t init_x = enable_4state_
+                ? ((sig.width >= 64) ? ~0ULL : ((1ULL << sig.width) - 1))
+                : 0;
+            signals_[full_name] = SignalValue{0, init_x, 0, sig.width, false};
         }
         // Add port signals for evaluation.
         // Inputs are externally driven by testbench (default 0); outputs are
         // initially 0 before assignment.
         for (const auto& port : mod.ports) {
             std::string full_name = hier_prefix + "." + port.name;
-            signals_[full_name] = SignalValue{0, port.width, false};
+            uint64_t init_x = enable_4state_
+                ? ((port.width >= 64) ? ~0ULL : ((1ULL << port.width) - 1))
+                : 0;
+            signals_[full_name] = SignalValue{0, init_x, 0, port.width, false};
             // T-P0 parity: child-module ports are aliased in Verilator VCD to the
             // parent-side net (direct connections share one $var ID). Keep them in
             // signals_ for simulation but suppress their waveform events; the
@@ -651,7 +687,8 @@ private:
             // T-P0: assign-derived implicit comb blocks carry no sensitivity
             // list; derive from body VarRefs so port-binding changes re-trigger
             // them (delta-cycle fixpoint).
-            if (pb.type == ir::BlockType::AlwaysComb && pb.sensitivity_list.empty()) {
+            if ((pb.type == ir::BlockType::AlwaysComb || pb.type == ir::BlockType::AlwaysLatch) &&
+                pb.sensitivity_list.empty()) {
                 std::unordered_set<std::string> refs;
                 for (const auto& stmt : proc.body) {
                     collect_stmt_refs(stmt.get(), refs);
@@ -693,7 +730,8 @@ private:
                 enqueue_event(0, Region::Active, [this, proc_name]() {
                     execute_process(proc_name);
                 }, initial_seq, pb.loc);
-            } else if (pb.type == ir::BlockType::AlwaysComb) {
+            } else if (pb.type == ir::BlockType::AlwaysComb ||
+                       pb.type == ir::BlockType::AlwaysLatch) {
                 // IEEE 1800 §9.4: always_comb executes in Event region after Active.
                 // This ensures initial blocks complete before combinational logic
                 // reads their assigned values at t=0.
@@ -767,17 +805,19 @@ private:
         switch (stmt->kind) {
             case ir::StmtKind::Assign: {
                 if (stmt->value) {
-                    uint64_t val = eval_expr(stmt->value.get());
-                    apply_signal_value(stmt->target, val, stmt->value->width);
+                    Eval4State ev = eval_expr_4state(stmt->value.get());
+                    apply_signal_value(stmt->target, ev.val, stmt->value->width, ev.x_mask, ev.z_mask);
                 }
                 break;
             }
             case ir::StmtKind::NBA: {
                 if (stmt->value) {
-                    uint64_t val = eval_expr(stmt->value.get());
+                    Eval4State ev = eval_expr_4state(stmt->value.get());
                     NbaUpdate update;
                     update.signal_name = stmt->target;
-                    update.value = val;
+                    update.value = ev.val;
+                    update.x_mask = ev.x_mask;
+                    update.z_mask = ev.z_mask;
                     update.width = stmt->value->width;
                     update.loc = ir::SourceLocation{};
                     nba_pending_.push_back(std::move(update));
@@ -825,6 +865,68 @@ private:
         }
     }
 
+    Eval4State eval_expr_4state(const ir::Expr* expr) {
+        if (!expr) return {};
+        if (!enable_4state_) {
+            return Eval4State{eval_expr(expr), 0, 0};
+        }
+        uint64_t wmask = (expr->width >= 64) ? ~0ULL : ((1ULL << expr->width) - 1);
+        switch (expr->kind) {
+            case ir::ExprKind::Const:
+                return Eval4State{expr->const_val & wmask, 0, 0};
+            case ir::ExprKind::VarRef: {
+                auto it = signals_.find(expr->name);
+                if (it == signals_.end()) return {};
+                return Eval4State{it->second.value, it->second.x_mask, it->second.z_mask};
+            }
+            case ir::ExprKind::Unary: {
+                Eval4State a = expr->lhs ? eval_expr_4state(expr->lhs.get()) : Eval4State{};
+                uint64_t ax = a.x_mask | a.z_mask;
+                if (expr->op == '~') {
+                    return Eval4State{(~a.val) & ~ax & wmask, ax & wmask, 0};
+                }
+                if (ax != 0) return Eval4State{0, 1, 0};
+                return Eval4State{eval_expr(expr), 0, 0};
+            }
+            case ir::ExprKind::Binary: {
+                Eval4State l = expr->lhs ? eval_expr_4state(expr->lhs.get()) : Eval4State{};
+                Eval4State r = expr->rhs ? eval_expr_4state(expr->rhs.get()) : Eval4State{};
+                uint64_t lx = l.x_mask | l.z_mask;
+                uint64_t rx = r.x_mask | r.z_mask;
+                switch (expr->op) {
+                    case '&': {
+                        // IEEE 1800: 0 & X = 0; otherwise if either is X -> X
+                        uint64_t known0_l = (~l.val) & (~lx);
+                        uint64_t known0_r = (~r.val) & (~rx);
+                        uint64_t out_x = (lx | rx) & ~(known0_l | known0_r);
+                        uint64_t out_v = (l.val & r.val) & ~out_x;
+                        return Eval4State{out_v & wmask, out_x & wmask, 0};
+                    }
+                    case '|': {
+                        // IEEE 1800: 1 | X = 1; otherwise if either is X -> X
+                        uint64_t known1_l = l.val & (~lx);
+                        uint64_t known1_r = r.val & (~rx);
+                        uint64_t out_x = (lx | rx) & ~(known1_l | known1_r);
+                        uint64_t out_v = (l.val | r.val) & ~out_x;
+                        return Eval4State{out_v & wmask, out_x & wmask, 0};
+                    }
+                    case '^': {
+                        uint64_t out_x = lx | rx;
+                        uint64_t out_v = (l.val ^ r.val) & ~out_x;
+                        return Eval4State{out_v & wmask, out_x & wmask, 0};
+                    }
+                    default: {
+                        if ((lx | rx) != 0) {
+                            return Eval4State{0, wmask, 0};
+                        }
+                        return Eval4State{eval_expr(expr), 0, 0};
+                    }
+                }
+            }
+        }
+        return {};
+    }
+
     uint64_t eval_expr(const ir::Expr* expr) {
         if (!expr) return 0;
         switch (expr->kind) {
@@ -870,15 +972,22 @@ private:
         return 0;
     }
 
-    void apply_signal_value(const std::string& name, uint64_t value, int width) {
+    void apply_signal_value(const std::string& name, uint64_t value, int width,
+                            uint64_t x_mask = 0, uint64_t z_mask = 0) {
         auto it = signals_.find(name);
         if (it != signals_.end()) {
             uint64_t old_val = it->second.value;
-            it->second.value = value & ((width >= 64) ? ~0ULL : ((1ULL << width) - 1));
+            uint64_t old_x = it->second.x_mask;
+            uint64_t old_z = it->second.z_mask;
+            uint64_t mask = (width >= 64) ? ~0ULL : ((1ULL << width) - 1);
+            it->second.value = value & mask;
+            it->second.x_mask = x_mask & mask;
+            it->second.z_mask = z_mask & mask;
             it->second.width = width;
 
-            emit_waveform(name, it->second.value, it->second.width);
-            if (old_val != it->second.value) {
+            emit_waveform(name, it->second.value, it->second.width,
+                          it->second.x_mask, it->second.z_mask);
+            if (old_val != it->second.value || old_x != it->second.x_mask || old_z != it->second.z_mask) {
                 if (coverage_) record_toggles(name, old_val, it->second.value, width);
                 schedule_sensitive_processes(name, Region::Event);
             }
@@ -900,13 +1009,18 @@ private:
             auto it = signals_.find(update.signal_name);
             if (it != signals_.end()) {
                 uint64_t old_val = it->second.value;
+                uint64_t old_x = it->second.x_mask;
+                uint64_t old_z = it->second.z_mask;
                 uint64_t mask = (update.width >= 64) ? ~0ULL : ((1ULL << update.width) - 1);
                 uint64_t masked_new = update.value & mask;
                 it->second.value = masked_new;
+                it->second.x_mask = update.x_mask & mask;
+                it->second.z_mask = update.z_mask & mask;
                 it->second.width = update.width;
 
-                emit_waveform(update.signal_name, it->second.value, it->second.width);
-                if (old_val != it->second.value) {
+                emit_waveform(update.signal_name, it->second.value, it->second.width,
+                              it->second.x_mask, it->second.z_mask);
+                if (old_val != it->second.value || old_x != it->second.x_mask || old_z != it->second.z_mask) {
                     if (coverage_) record_toggles(update.signal_name, old_val, masked_new, update.width);
                     nba_applied_.push_back(update);
                 }
@@ -943,7 +1057,8 @@ private:
                 if (proc_it != processes_.end()) {
                     Process& proc = proc_it->second;
 
-                    if (proc.type == ir::BlockType::AlwaysComb) {
+                    if (proc.type == ir::BlockType::AlwaysComb ||
+                        proc.type == ir::BlockType::AlwaysLatch) {
                         std::string captured_proc_name = proc_name;
                         enqueue_event(current_time_, Region::Event, [this, captured_proc_name]() {
                             execute_process(captured_proc_name);
@@ -1102,23 +1217,28 @@ private:
 
     // Format value as VCD binary string with full width for multi-bit signals.
     // IEEE 1364: b prefix followed by exactly 'width' bits, zero-padded for value=0.
-    std::string format_vcd_value(uint64_t value, int width) {
+    std::string format_vcd_value(uint64_t value, int width,
+                                 uint64_t x_mask = 0, uint64_t z_mask = 0) {
+        auto bit_char = [&](int idx) -> char {
+            if ((x_mask >> idx) & 1ULL) return 'x';
+            if ((z_mask >> idx) & 1ULL) return 'z';
+            return ((value >> idx) & 1ULL) ? '1' : '0';
+        };
         if (width <= 1) {
-            // Single-bit signals: use compact "0"/"1" format
-            return (value & 1ULL) ? "1" : "0";
+            return std::string(1, bit_char(0));
         }
-        // Multi-bit signals: b prefix with full-width binary representation
         std::string bits;
         bits.reserve(width);
         for (int i = width - 1; i >= 0; --i) {
-            bits += ((value >> i) & 1ULL) ? '1' : '0';
+            bits += bit_char(i);
         }
         return "b" + bits;
     }
 
-    void emit_waveform(const std::string& signal, uint64_t value, int width) {
+    void emit_waveform(const std::string& signal, uint64_t value, int width,
+                       uint64_t x_mask = 0, uint64_t z_mask = 0) {
         if (wave_suppressed_.count(signal)) return;
-        std::string val_str = format_vcd_value(value, width);
+        std::string val_str = format_vcd_value(value, width, x_mask, z_mask);
 
         if (wave_writer_) {
             wave_writer_->write_event({current_time_, signal, val_str});
