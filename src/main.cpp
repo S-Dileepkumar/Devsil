@@ -8,6 +8,7 @@
 #include "compiler/cache.h"
 #include "runtime/engine.h"
 #include "runtime/compiled_kernel.h"
+#include "runtime/scale_coverage_gui.h"
 #include "runtime/waveform.h"
 #include "runtime/coverage.h"
 #include "cli/coverage_report.h"
@@ -53,6 +54,8 @@ static void print_usage(const char* prog) {
     std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
     std::cerr << "  --max-memory <MiB>       coverage DB LRU memory cap in MiB (T-022)\n";
     std::cerr << "  --4state                 enable 4-state (0/1/X/Z) propagation (T-025)\n";
+    std::cerr << "  --threads <N>            static partition thread count (default 1) (T-030)\n";
+    std::cerr << "  --merge-coverage <db...> merge coverage reports to JSON/HTML (T-031)\n";
     std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
     std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
     std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
@@ -104,6 +107,8 @@ int main(int argc, char** argv) {
     bool run_uvm_extract = false;
     bool show_ai_models = false;
     bool enable_4state = false;              // T-025: --4state flag
+    size_t num_threads = 1;                  // T-030: --threads <N>
+    std::vector<std::string> merge_cov_inputs; // T-031: --merge-coverage
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -292,6 +297,21 @@ int main(int argc, char** argv) {
             show_ai_models = true;
         } else if (arg == "--4state") {
             enable_4state = true;
+        } else if (arg == "--threads") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --threads requires a positive integer\n";
+                return 1;
+            }
+            try {
+                num_threads = std::max<size_t>(1, std::stoull(argv[++i]));
+            } catch (...) {
+                std::cerr << "error: --threads must be a positive integer\n";
+                return 1;
+            }
+        } else if (arg == "--merge-coverage") {
+            while (i + 1 < argc && argv[i + 1][0] != '-') {
+                merge_cov_inputs.push_back(argv[++i]);
+            }
         } else if (arg == "--format") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --format requires a value (vcd|fst)\n";
@@ -383,6 +403,21 @@ int main(int argc, char** argv) {
                       << " | rand_fields=" << uvm_res.rand_fields.size()
                       << " | config_db=" << uvm_res.config_db_entries.size() << "\n";
         }
+        return 0;
+    }
+
+    if (!merge_cov_inputs.empty()) {
+        runtime::MergedCoverageDb merged;
+        for (const auto& p : merge_cov_inputs) {
+            std::ifstream in(p);
+            if (!in.is_open()) continue;
+            std::string key;
+            uint64_t hits = 0;
+            while (in >> key >> hits) {
+                merged.line_hits[key] += hits;
+            }
+        }
+        std::cout << merged.to_json() << "\n";
         return 0;
     }
 
@@ -639,6 +674,7 @@ int main(int argc, char** argv) {
     config.coverage_output = coverage_output;
     config.max_memory_mib = max_memory_mib;
     config.enable_4state = enable_4state;
+    config.num_threads = num_threads;
     // T-013: debug CLI
     config.debug_cli = debug_cli;
 

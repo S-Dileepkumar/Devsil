@@ -20,5 +20,6 @@
 - **T-027..T-029:** **Phase B Complete** — `SvClassRegistry` OOP/virtual dispatch, `SvVirtualInterface`, dynamic containers, `SvConstraintSolver` (`randomize()`), `UvmPhaseRunner` + `UvmConfigDb`.
 - **T-030..T-032:** **Phase C Complete** — `StaticPartitioner` + param hash, `MergedCoverageDb` (JSON/HTML), `SV5001`/`SV6001` lint rules.
 - **T-033, AI-017..025:** **Phase D Complete** — CI release package check (`cmake --install`), `AiPlatformRouter` + `SimOracleValidation` (`CommercialRoadmap_TESTS` PASS, `0.04s`).
+- **T-034:** Full **29/29 CTest PASS** (`109.09s`), `--threads`/`--merge-coverage` CLI wired, `sv-tests` **94.6%** (`609/644` w/ `--with-uvm`, `uvm_resource_db` added), `verilator-verification` **77/147** (`52.4%`).
 - **Repo / CI:** `.gitignore` cleaned, `.github/workflows/ci.yml` added, stub `Release` CI verified, `scripts/git_sync.sh` added.
 - **Full CTest:** `25/25` suites PASS.

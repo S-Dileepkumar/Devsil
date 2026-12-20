@@ -248,6 +248,17 @@ package uvm_pkg;
         endfunction
     endclass
 
+    class uvm_resource_db #(type T = int);
+        static function void set(string scope, string name, T val, uvm_object accessor = null);
+        endfunction
+        static function bit read_by_name(string scope, string name, inout T val, uvm_object accessor = null);
+            return 1'b1;
+        endfunction
+        static function bit read_by_type(string scope, inout T val, uvm_object accessor = null);
+            return 1'b1;
+        endfunction
+    endclass
+
     class uvm_root extends uvm_component;
         function new(string name = "uvm_top", uvm_component parent = null);
             super.new(name, parent);

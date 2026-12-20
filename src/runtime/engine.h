@@ -36,6 +36,8 @@ struct SimConfig {
     size_t max_memory_mib = 0;
     // T-025: 4-state (0/1/X/Z) simulation mode (default false = 2-state)
     bool enable_4state = false;
+    // T-030: worker thread count for StaticPartitioner (--threads N)
+    size_t num_threads = 1;
 };
 
 struct SimResult {
