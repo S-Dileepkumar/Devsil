@@ -13,6 +13,9 @@
 #include "core/ir.h"
 #include "core/diagnostics.h"
 #include "core/analysis.h"
+#include "lint/sv_linter.h"
+#include "uvm/uvm_extractor.h"
+#include "ai/ai_engine.h"
 
 #ifdef DEV_SIL_SMART_REBUILDS
 #include "compiler/dependency_analyzer.h"
@@ -47,10 +50,15 @@ static void print_usage(const char* prog) {
     std::cerr << "  --seed <n>               random seed for --random-inputs (T-012)\n";
     std::cerr << "  --coverage               enable coverage collection during --sim native (T-011)\n";
     std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
+    std::cerr << "  --max-memory <MiB>       coverage DB LRU memory cap in MiB (T-022)\n";
     std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
     std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
     std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
     std::cerr << "  --format <vcd|fst>       waveform output format (default vcd) (T-FST)\n";
+    std::cerr << "  --lint [--lint-json]     run SV linter on input files\n";
+    std::cerr << "  --preview | --apply | --undo  auto-fix preview, backup+apply, or undo\n";
+    std::cerr << "  --uvm-extract            extract UVM hierarchy, rand fields, config_db\n";
+    std::cerr << "  --ai-models              report AI-016 Ollama binary status\n";
 }
 
 int main(int argc, char** argv) {
@@ -75,6 +83,7 @@ int main(int argc, char** argv) {
     // T-011: coverage collection
     bool coverage_enabled = false;
     std::string coverage_output;
+    size_t max_memory_mib = 0;
     std::string clock_port;
     // T-012: random stimulus
     std::string random_inputs;
@@ -85,6 +94,13 @@ int main(int argc, char** argv) {
     std::string diag_format = "gcc";        // --diag-format gcc|json|msvc
     std::string wave_format = "vcd";        // T-FST: --format vcd|fst
     bool debug_cli = false;                  // T-013: --debug-cli flag
+    bool run_lint = false;
+    bool lint_json = false;
+    bool lint_preview = false;
+    bool lint_apply = false;
+    bool lint_undo = false;
+    bool run_uvm_extract = false;
+    bool show_ai_models = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -215,6 +231,17 @@ int main(int argc, char** argv) {
                 return 1;
             }
             coverage_output = argv[++i];
+        } else if (arg == "--max-memory") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --max-memory requires a MiB value\n";
+                return 1;
+            }
+            try {
+                max_memory_mib = std::stoull(argv[++i]);
+            } catch (...) {
+                std::cerr << "error: --max-memory must be a positive integer\n";
+                return 1;
+            }
         } else if (arg == "--random-inputs") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --random-inputs requires a comma-separated port list\n";
@@ -240,6 +267,24 @@ int main(int argc, char** argv) {
             wno_codes.push_back(arg.substr(6));
         } else if (arg == "--debug-cli") {
             debug_cli = true;
+        } else if (arg == "--lint") {
+            run_lint = true;
+        } else if (arg == "--lint-json") {
+            run_lint = true;
+            lint_json = true;
+        } else if (arg == "--preview") {
+            run_lint = true;
+            lint_preview = true;
+        } else if (arg == "--apply") {
+            run_lint = true;
+            lint_apply = true;
+        } else if (arg == "--undo") {
+            run_lint = true;
+            lint_undo = true;
+        } else if (arg == "--uvm-extract") {
+            run_uvm_extract = true;
+        } else if (arg == "--ai-models") {
+            show_ai_models = true;
         } else if (arg == "--format") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --format requires a value (vcd|fst)\n";
@@ -282,6 +327,56 @@ int main(int argc, char** argv) {
             include_paths.insert(include_paths.begin(), uvm_dir);
             source_files.insert(source_files.begin(), uvm_pkg);
         }
+    }
+
+    if (show_ai_models) {
+        const std::string ollama_bin = ai::AiEngine::detect_ollama_binary();
+        std::cout << "AI-016 Ollama binary: "
+                  << (ollama_bin.empty() ? "not installed" : ollama_bin) << "\n";
+        if (source_files.empty() && !run_lint && !run_uvm_extract) {
+            return 0;
+        }
+    }
+
+    if (run_lint) {
+        for (const auto& f : source_files) {
+            if (lint_undo) {
+                bool ok = lint::undo_last_fix(f);
+                std::cout << f << ": undo " << (ok ? "restored" : "no backup") << "\n";
+                continue;
+            }
+            if (lint_preview) {
+                std::cout << lint::preview_fixes(f);
+                continue;
+            }
+            if (lint_apply) {
+                auto fx = lint::apply_fixes_with_backup(f, false);
+                std::cout << f << ": applied " << fx.fixes_applied << " fix(es)\n";
+                continue;
+            }
+            auto rep = lint::lint_file(f);
+            if (lint_json) {
+                std::cout << rep.to_json() << "\n";
+            } else {
+                for (const auto& d : rep.diagnostics) {
+                    std::cout << f << ":" << d.line << ": [" << d.rule_id << "] "
+                              << d.message << "\n";
+                }
+            }
+        }
+        return 0;
+    }
+
+    if (run_uvm_extract) {
+        for (const auto& f : source_files) {
+            auto uvm_res = uvm::extract_uvm_from_file(f);
+            std::cout << "UVM file: " << f
+                      << " | top_test=" << uvm_res.top_test
+                      << " | components=" << uvm_res.components.size()
+                      << " | rand_fields=" << uvm_res.rand_fields.size()
+                      << " | config_db=" << uvm_res.config_db_entries.size() << "\n";
+        }
+        return 0;
     }
 
     if (source_files.empty()) {
@@ -527,6 +622,7 @@ int main(int argc, char** argv) {
     // T-011: inline coverage (native engine only; Verilator has no hook).
     config.coverage_enabled = coverage_enabled && (sim_backend == "native");
     config.coverage_output = coverage_output;
+    config.max_memory_mib = max_memory_mib;
     // T-013: debug CLI
     config.debug_cli = debug_cli;
 

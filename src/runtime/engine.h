@@ -32,6 +32,8 @@ struct SimConfig {
     std::string random_inputs;
     // T-013: interactive CLI mid-simulation debugging
     bool debug_cli = false;
+    // T-022: soft memory limit (MiB) for coverage DB LRU eviction (0 = default 64 MiB)
+    size_t max_memory_mib = 0;
 };
 
 struct SimResult {

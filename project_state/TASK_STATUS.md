@@ -10,5 +10,8 @@
 - **T-018:** UVM & IEEE Conformance Expansion (`EventRegion` §6.6, `src/uvm/`, `src/lint/`, `Conformance_TESTS` PASS).
 - **AI-016:** Independent AI Engine activated with Ollama external-process boundary (`AiEngine_TESTS` PASS).
 - **T-019:** Production Hardening & AXI Integration — multi-file CLI + `-I`, `--format fst` wiring, Slang error funneling, `execvp` AI process boundary, and `AXI/` UVM/lint verification (`Conformance_TESTS` PASS).
+- **T-020:** OpenTitan-Scale SoC & UVM Elaboration — `-f` filelist, `-D` defines, Apache-2.0 `third_party/uvm/` (`AXI/` 0 errors, `opentitan.f` 0 errors).
+- **T-021:** Phase 1 Runtime Depth & CLI — `.fst` output path, `ActiveRegionDpiQueue` + `svScope` stack (`DPI_TESTS` 7/7), `--lint`/`--uvm-extract`/`--ai-models`.
+- **T-022:** Phase 2 Scale & CI Coverage — `--max-memory` coverage LRU wiring and `llvm-18-dev` CI job (`ctest` 25/25 PASS).
 - **Repo / CI:** `.gitignore` cleaned, `.github/workflows/ci.yml` added, stub `Release` CI verified, `scripts/git_sync.sh` added.
 - **Full CTest:** `25/25` suites PASS.

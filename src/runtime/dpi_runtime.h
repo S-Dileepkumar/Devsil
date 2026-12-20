@@ -73,10 +73,13 @@ SignalValue unmarshall_signal_value(const MarshalledVecVal& dpi_val);
 // Returns previous scope state
 MarshalledScope push_scope(int scope_type);
 MarshalledScope pop_scope(MarshalledScope prev_scope);
+int current_scope_depth();
 
-// Time-step call point: schedule imported function execution
-// Imported functions execute in the Active region
+// Time-step call point: queue imported function execution in the Active region
+// and flush queued calls deterministically at the Active-region boundary.
 void schedule_imported_function(void (*func)(), int priority = 0);
+size_t flush_dpi_active_queue();
+size_t pending_dpi_calls();
 
 }  // namespace runtime
 }  // namespace devsil

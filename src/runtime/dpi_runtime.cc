@@ -5,6 +5,7 @@
 // imported functions at Active region, imported tasks as suspendable Active-region processes.
 
 #include "dpi_runtime.h"
+#include <algorithm>
 #include <dlfcn.h>    // dlopen, dlsym, dlclose
 #include <cstring>
 #include <iostream>
@@ -82,35 +83,77 @@ struct SignalValue unmarshall_signal_value(const MarshalledVecVal& dpi_val) {
 }
 
 // ------------------------------------------------------------
-// Scope management
+// Scope management (svScope stack)
 // ------------------------------------------------------------
 
+namespace {
+struct DpiQueuedCall {
+    void (*func)() = nullptr;
+    int priority = 0;
+    size_t seq = 0;
+};
+
+std::vector<MarshalledScope>& scope_stack() {
+    static std::vector<MarshalledScope> stack;
+    return stack;
+}
+
+std::vector<DpiQueuedCall>& active_dpi_queue() {
+    static std::vector<DpiQueuedCall> queue;
+    return queue;
+}
+}  // namespace
+
 MarshalledScope push_scope(int scope_type) {
-    MarshalledScope result;
-    result.scope_type = scope_type;
-    result.depth = 1;
-    return result;
+    auto& st = scope_stack();
+    MarshalledScope next{scope_type, static_cast<int>(st.size() + 1)};
+    st.push_back(next);
+    return next;
 }
 
 MarshalledScope pop_scope(MarshalledScope prev_scope) {
-    MarshalledScope result;
-    result.scope_type = prev_scope.scope_type;
-    result.depth = prev_scope.depth > 0 ? prev_scope.depth - 1 : 0;
-    return result;
+    auto& st = scope_stack();
+    if (!st.empty()) {
+        st.pop_back();
+    }
+    if (!st.empty()) {
+        return st.back();
+    }
+    return MarshalledScope{prev_scope.scope_type, 0};
+}
+
+int current_scope_depth() {
+    return static_cast<int>(scope_stack().size());
 }
 
 // ------------------------------------------------------------
-// Scheduling: imported function execution
+// Scheduling: Active-region DPI call queue
 // ------------------------------------------------------------
 
 void schedule_imported_function(void (*func)(), int priority) {
-    (void)priority;
-    // In the full DevSim integration, this would queue the function
-    // for execution in the Active region of the next delta cycle.
-    // For now, as a placeholder, call it directly.
-    if (func) {
-        func();
+    if (!func) return;
+    auto& q = active_dpi_queue();
+    q.push_back(DpiQueuedCall{func, priority, q.size()});
+}
+
+size_t pending_dpi_calls() {
+    return active_dpi_queue().size();
+}
+
+size_t flush_dpi_active_queue() {
+    auto& q = active_dpi_queue();
+    if (q.empty()) return 0;
+
+    std::vector<DpiQueuedCall> batch;
+    batch.swap(q);
+    std::stable_sort(batch.begin(), batch.end(), [](const DpiQueuedCall& a, const DpiQueuedCall& b) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        return a.seq < b.seq;
+    });
+    for (const auto& item : batch) {
+        if (item.func) item.func();
     }
+    return batch.size();
 }
 
 }  // namespace runtime

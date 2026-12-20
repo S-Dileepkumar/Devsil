@@ -111,17 +111,21 @@ public:
             CoverageConfig ccfg;
             ccfg.enabled = true;
             ccfg.output_path = config.coverage_output;
+            if (config.max_memory_mib > 0) {
+                ccfg.max_memory_bytes = config.max_memory_mib * 1024u * 1024u;
+            }
             coverage_ = std::make_unique<CoverageDatabase>(std::move(ccfg));
             coverage_->set_location_map(cov_locs_);
         }
 
         if (wave_writer_ && !config.source_file.empty()) {
-            std::string vcd_path = config.source_file;
-            size_t dot = vcd_path.rfind('.');
-            if (dot != std::string::npos) vcd_path.replace(dot, std::string::npos, ".vcd");
-            else vcd_path += ".vcd";
-            result.vcd_path = vcd_path;
-            wave_writer_->open(vcd_path);
+            const std::string ext = wave_writer_->supports_fst() ? ".fst" : ".vcd";
+            std::string wave_path = config.source_file;
+            size_t dot = wave_path.rfind('.');
+            if (dot != std::string::npos) wave_path.replace(dot, std::string::npos, ext);
+            else wave_path += ext;
+            result.vcd_path = wave_path;
+            wave_writer_->open(wave_path);
         }
 
         // T-P0: Store clock_port for auto-clock generation.

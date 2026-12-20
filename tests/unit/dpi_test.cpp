@@ -152,6 +152,32 @@ TEST(DPIRuntimeTest, MarshallingAndScopeHelpers) {
 
     auto prev = runtime::push_scope(1);
     EXPECT_EQ(prev.scope_type, 1);
+    EXPECT_EQ(runtime::current_scope_depth(), 1);
     auto popped = runtime::pop_scope(prev);
     EXPECT_EQ(popped.scope_type, 1);
+    EXPECT_EQ(runtime::current_scope_depth(), 0);
+}
+
+namespace {
+int g_dpi_call_order = 0;
+int g_dpi_high_prio_seq = 0;
+int g_dpi_low_prio_seq = 0;
+void dpi_high_prio_cb() { g_dpi_high_prio_seq = ++g_dpi_call_order; }
+void dpi_low_prio_cb() { g_dpi_low_prio_seq = ++g_dpi_call_order; }
+}  // namespace
+
+TEST(DPIRuntimeTest, ActiveRegionQueueOrdersByPriority) {
+    g_dpi_call_order = 0;
+    g_dpi_high_prio_seq = 0;
+    g_dpi_low_prio_seq = 0;
+
+    runtime::schedule_imported_function(&dpi_low_prio_cb, 1);
+    runtime::schedule_imported_function(&dpi_high_prio_cb, 10);
+    EXPECT_EQ(runtime::pending_dpi_calls(), 2u);
+
+    size_t ran = runtime::flush_dpi_active_queue();
+    EXPECT_EQ(ran, 2u);
+    EXPECT_EQ(runtime::pending_dpi_calls(), 0u);
+    EXPECT_EQ(g_dpi_high_prio_seq, 1);
+    EXPECT_EQ(g_dpi_low_prio_seq, 2);
 }
