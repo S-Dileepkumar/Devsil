@@ -71,7 +71,9 @@ add_devsil_test(dpi_test unit/dpi_test.cpp)
 
 # T-008: Cache and dependency analyzer tests
 add_devsil_cache_test(cache_test unit/cache_test.cpp)
-add_devsil_cache_test(dependency_analyzer_test unit/dependency_analyzer_test.cpp)
+if(slang_FOUND)
+    add_devsil_cache_test(dependency_analyzer_test unit/dependency_analyzer_test.cpp)
+endif()
 
 # Register tests with CTest
 include(CTest)
@@ -110,7 +112,9 @@ add_test(NAME InteractiveCLI_TESTS COMMAND interactive_cli_test)
 add_test(NAME DPI_TESTS COMMAND dpi_test)
 set_tests_properties(DPI_TESTS PROPERTIES
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-add_test(NAME DependencyAnalyzer_TESTS COMMAND dependency_analyzer_test)
+if(slang_FOUND)
+    add_test(NAME DependencyAnalyzer_TESTS COMMAND dependency_analyzer_test)
+endif()
 add_test(NAME Cache_TESTS COMMAND cache_test)
 # T-011 Phase 1
 add_test(NAME CoverageIR_TESTS COMMAND coverage_ir_test)

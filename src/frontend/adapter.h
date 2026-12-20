@@ -5,10 +5,15 @@
 // Called by: src/compiler/compiler.cpp, tests/unit/frontend_test.cpp
 
 #include "../core/ir.h"
-#include "slang/ast/Compilation.h"
 #include <string>
 #include <vector>
 #include <memory>
+
+namespace slang {
+namespace ast {
+class Compilation;
+}
+}
 
 namespace devsil {
 namespace frontend {

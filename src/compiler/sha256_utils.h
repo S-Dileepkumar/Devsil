@@ -41,4 +41,14 @@ inline std::string hex(std::string_view data)
 }
 
 } // namespace devsil::compiler::sha256_detail
+#else
+namespace devsil::compiler::sha256_detail
+{
+
+inline std::string hex(std::string_view)
+{
+    return "";
+}
+
+} // namespace devsil::compiler::sha256_detail
 #endif // DEV_SIL_SMART_REBUILDS
