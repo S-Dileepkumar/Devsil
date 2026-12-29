@@ -64,6 +64,10 @@ Claude_EDA_DV_Knowledge_Base/
 graphify-out/
 _quarantine_*/
 AXI/
+# External open-source benchmark suites (never committed):
+# opentitan, common_cells, sv-tests, ispras-sv-tests, sv-tests-results,
+# uvm-verilator, verilator-uvm-example, verilator-verification,
+# Cores-VeeR-EL2, learn_uvm2017_sv_verilator, uvm_tb_cross_bar
 external_benchmarks/
 logs/
 memory/
