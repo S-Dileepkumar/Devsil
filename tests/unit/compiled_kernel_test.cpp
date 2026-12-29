@@ -80,3 +80,46 @@ TEST(CompiledKernelTest, ExecutesAdderAndEmitsWaveform) {
     EXPECT_TRUE(std::filesystem::exists(res.vcd_path));
     std::filesystem::remove(res.vcd_path);
 }
+
+TEST(CompiledKernelTest, SequentialAlwaysFfPosedgeCounter) {
+    ir::IRModule mod;
+    mod.name = "seq_cnt";
+    ir::PortDef clk; clk.name = "clk"; clk.width = 1; clk.direction = ir::PortDef::Input;
+    ir::PortDef q;   q.name = "q";     q.width = 4;   q.direction = ir::PortDef::Output;
+    mod.ports = {clk, q};
+
+    ir::ProceduralBlock ff;
+    ff.type = ir::BlockType::AlwaysFF;
+    ff.events.push_back({"clk", ir::Edge::Pos});
+    ir::Expr one;
+    one.kind = ir::ExprKind::Const;
+    one.width = 4;
+    one.const_val = 1;
+    ir::Stmt inc;
+    inc.kind = ir::StmtKind::NBA;
+    inc.target = "q";
+    inc.value = std::make_unique<ir::Expr>(make_bin('+', make_var("q", 4), std::move(one), 4));
+    ff.body.push_back(std::make_unique<ir::Stmt>(std::move(inc)));
+    mod.procedural_blocks.push_back(std::move(ff));
+
+    ir::CompileUnit unit;
+    unit.id = "compiled_seq_cnt_test";
+    unit.top_module_name = "seq_cnt";
+    unit.modules.emplace("seq_cnt", std::move(mod));
+
+    auto writer = runtime::create_waveform_writer(runtime::WaveformFormat::Vcd);
+    auto sim = runtime::create_compiled_simulator(writer.get(), 2);
+    ASSERT_NE(sim, nullptr);
+    sim->initialize(unit, "seq_cnt");
+
+    runtime::SimConfig cfg;
+    cfg.top_module = "seq_cnt";
+    cfg.clock_port = "clk";
+    cfg.source_file = "/tmp/devsil_compiled_seq_cnt.sv";
+    cfg.sim_duration_ns = 10;
+
+    auto res = sim->run(cfg);
+    EXPECT_EQ(res.status, runtime::SimResult::Status::Pass);
+    EXPECT_GE(res.total_events_processed, 2u);
+    std::filesystem::remove(res.vcd_path);
+}

@@ -138,17 +138,33 @@ TEST(CommercialRoadmapTest, CoverageMergeAndExpandedLinter) {
     const std::string sv = "/tmp/devsil_lint_extra.sv";
     {
         std::ofstream out(sv);
-        out << "module m;\n  always_ff @(posedge clk) q = d;\n  always_latch if (en) l = d;\nendmodule\n";
+        out << "module m;\n"
+            << "  always_ff @(posedge clk) q = d;\n"
+            << "  always_comb y <= a;\n"
+            << "  always_latch if (en) l = d;\n"
+            << "  always @* z = a;\n"
+            << "  always @(posedge clk) r <= d;\n"
+            << "  casex (sel) 1'bx: z = 1; endcase\n"
+            << "endmodule\n";
     }
     auto rep = lint::lint_file(sv);
     std::filesystem::remove(sv);
-    bool saw_5001 = false, saw_6001 = false;
+    bool saw_5001 = false, saw_5002 = false, saw_6001 = false, saw_6002 = false;
+    bool saw_7001 = false, saw_7002 = false;
     for (const auto& d : rep.diagnostics) {
         if (d.rule_id == "SV5001") saw_5001 = true;
+        if (d.rule_id == "SV5002") saw_5002 = true;
         if (d.rule_id == "SV6001") saw_6001 = true;
+        if (d.rule_id == "SV6002") saw_6002 = true;
+        if (d.rule_id == "SV7001") saw_7001 = true;
+        if (d.rule_id == "SV7002") saw_7002 = true;
     }
     EXPECT_TRUE(saw_5001);
+    EXPECT_TRUE(saw_5002);
     EXPECT_TRUE(saw_6001);
+    EXPECT_TRUE(saw_6002);
+    EXPECT_TRUE(saw_7001);
+    EXPECT_TRUE(saw_7002);
 }
 
 TEST(CommercialRoadmapTest, AiPlatformRouterAndSimOracle) {

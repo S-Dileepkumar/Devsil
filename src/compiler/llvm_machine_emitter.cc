@@ -210,8 +210,20 @@ CompileResponse LlvmMachineEmitter::compile(const CompileRequest& req)
             default:  return b.CreateAdd(l, r, "add");
             }
         }
+        case devsil::ir::ExprKind::Unary:
+        {
+            llvm::Value* v = e.lhs ? emit_expr(*e.lhs) : b.getInt32(0);
+            switch (e.op)
+            {
+            case '~': return b.CreateNot(v, "not");
+            case '!':
+                return b.CreateZExt(
+                    b.CreateICmpEQ(v, llvm::ConstantInt::get(v->getType(), 0), "lnot.cmp"),
+                    llvm::IntegerType::get(ctx, 1), "lnot");
+            default:  return v;
+            }
+        }
         default:
-            // shortcut: Unary not in Phase 3 test IR; pass lhs through
             if (e.lhs)
                 return emit_expr(*e.lhs);
             return b.getInt32(0);
@@ -263,9 +275,67 @@ CompileResponse LlvmMachineEmitter::compile(const CompileRequest& req)
             break;
         }
     };
+    // Track internal shadow globals (__prev_<sig>) for sequential always_ff edge detection
+    std::map<std::string, llvm::GlobalVariable*> prev_gvars;
+    auto get_prev_global = [&](const std::string& sig_name, unsigned w) -> llvm::GlobalVariable*
+    {
+        auto it = prev_gvars.find(sig_name);
+        if (it != prev_gvars.end()) return it->second;
+        auto* ty = llvm::IntegerType::get(ctx, w);
+        auto* gv = new llvm::GlobalVariable(
+            *mod, ty, false, llvm::GlobalValue::InternalLinkage,
+            llvm::ConstantInt::get(ty, 0), "__prev_" + sig_name);
+        prev_gvars.emplace(sig_name, gv);
+        return gv;
+    };
+
     for (const auto& blk : m.procedural_blocks)
-        for (const auto& st : blk.body)
-            emit_stmt(*st);
+    {
+        if (blk.type == devsil::ir::BlockType::AlwaysFF && !blk.events.empty())
+        {
+            llvm::Value* any_edge = b.getInt1(false);
+            std::vector<std::pair<llvm::GlobalVariable*, llvm::Value*>> updates;
+            for (const auto& ev : blk.events)
+            {
+                auto git = gvars.find(ev.signal);
+                if (git == gvars.end()) continue;
+                llvm::GlobalVariable* cur_gv = git->second;
+                auto* ty = cur_gv->getValueType();
+                unsigned w = ty->getIntegerBitWidth();
+                llvm::GlobalVariable* prev_gv = get_prev_global(ev.signal, w);
+                llvm::Value* cur_val = b.CreateLoad(ty, cur_gv, "cur");
+                llvm::Value* prev_val = b.CreateLoad(ty, prev_gv, "prev");
+                llvm::Value* zero = llvm::ConstantInt::get(ty, 0);
+                llvm::Value* cur_nz = b.CreateICmpNE(cur_val, zero, "cur.nz");
+                llvm::Value* prev_nz = b.CreateICmpNE(prev_val, zero, "prev.nz");
+                llvm::Value* edged = nullptr;
+                if (ev.edge == devsil::ir::Edge::Pos)
+                    edged = b.CreateAnd(b.CreateNot(prev_nz), cur_nz, "posedge");
+                else if (ev.edge == devsil::ir::Edge::Neg)
+                    edged = b.CreateAnd(prev_nz, b.CreateNot(cur_nz), "negedge");
+                else
+                    edged = b.CreateICmpNE(prev_val, cur_val, "edge");
+                any_edge = b.CreateOr(any_edge, edged, "any_edge");
+                updates.emplace_back(prev_gv, cur_val);
+            }
+
+            auto* ff_body_bb = llvm::BasicBlock::Create(ctx, "ff.body", fn);
+            auto* ff_done_bb = llvm::BasicBlock::Create(ctx, "ff.done", fn);
+            b.CreateCondBr(any_edge, ff_body_bb, ff_done_bb);
+            b.SetInsertPoint(ff_body_bb);
+            for (const auto& st : blk.body)
+                emit_stmt(*st);
+            b.CreateBr(ff_done_bb);
+            b.SetInsertPoint(ff_done_bb);
+            for (const auto& [pgv, cval] : updates)
+                b.CreateStore(cval, pgv);
+        }
+        else
+        {
+            for (const auto& st : blk.body)
+                emit_stmt(*st);
+        }
+    }
     b.CreateRetVoid();
 
     std::string vlog;

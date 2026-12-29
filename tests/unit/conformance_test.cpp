@@ -132,3 +132,21 @@ TEST(ConformanceTest, OpenTitanStyleFilelistAndPackageCli) {
     EXPECT_NE(text.find("Top module: opentitan_top"), std::string::npos);
     EXPECT_NE(text.find("Build succeeded: 0 errors"), std::string::npos);
 }
+
+TEST(ConformanceTest, OpenTitanRvTimerPeripheralElab) {
+    ASSERT_TRUE(std::filesystem::exists("tests/specimens/opentitan_soc/rv_timer.f"));
+    if (!std::filesystem::exists("build/src/DevSil")) {
+        GTEST_SKIP() << "build/src/DevSil not present in current build tree";
+    }
+    int rc = std::system(
+        "./build/src/DevSil -f tests/specimens/opentitan_soc/rv_timer.f --diag-format gcc > /tmp/devsil_rvt_out.txt 2>&1");
+    (void)rc;
+    std::ifstream out("/tmp/devsil_rvt_out.txt");
+    std::string text((std::istreambuf_iterator<char>(out)), std::istreambuf_iterator<char>());
+    std::filesystem::remove("/tmp/devsil_rvt_out.txt");
+    if (text.find("Frontend version: stub") != std::string::npos) {
+        GTEST_SKIP() << "Stub frontend active (Slang not installed)";
+    }
+    EXPECT_NE(text.find("Top module: rv_timer_lite"), std::string::npos);
+    EXPECT_NE(text.find("Build succeeded: 0 errors"), std::string::npos);
+}

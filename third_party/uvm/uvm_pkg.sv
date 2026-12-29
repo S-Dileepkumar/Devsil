@@ -22,6 +22,9 @@ package uvm_pkg;
         virtual function string get_name();
             return name;
         endfunction
+        virtual function string get_full_name();
+            return name;
+        endfunction
         virtual function string get_type_name();
             return "uvm_object";
         endfunction
@@ -249,12 +252,12 @@ package uvm_pkg;
     endclass
 
     class uvm_resource_db #(type T = int);
-        static function void set(string scope, string name, T val, uvm_object accessor = null);
+        static function void set(string scope, string name, T val, input uvm_object accessor = null);
         endfunction
-        static function bit read_by_name(string scope, string name, inout T val, uvm_object accessor = null);
+        static function bit read_by_name(string scope, string name, inout T val, input uvm_object accessor = null);
             return 1'b1;
         endfunction
-        static function bit read_by_type(string scope, inout T val, uvm_object accessor = null);
+        static function bit read_by_type(string scope, inout T val, input uvm_object accessor = null);
             return 1'b1;
         endfunction
     endclass

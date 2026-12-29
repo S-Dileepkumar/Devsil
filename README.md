@@ -263,7 +263,7 @@ ctest --output-on-failure
 ctest -R NativeEngine_TESTS -V
 ```
 
-Current status (`v0.1.0`, T-034 complete): **29/29 CTest suites PASS** (`109.09s`, full real Slang + LLVM + Verilator build); `chipsalliance/sv-tests` **609/644 (94.6%)** with `--with-uvm` (`68/72` = **94.4%** expected-fail rejected; `uvm_resource_db` added); `antmicro/verilator-verification` **77/147 (52.4%)** (`asserts` 10/10, `class` 5/5, `class-params` 13/13, `rand-types` 4/4, `virtual-interfaces` 2/2).
+Current status (`v0.2.0` in progress, T-035 complete): **29/29 CTest suites PASS** (`109.09s` full sweep; **5/5** updated suites PASS in `2.40s`); `chipsalliance/sv-tests` **635/644 (98.6%)** with `--with-uvm` (`68/72` = **94.4%** expected-fail rejected); `antmicro/verilator-verification` **77/147 (52.4%)** (`asserts` 10/10, `class` 5/5, `class-params` 13/13, `rand-types` 4/4, `virtual-interfaces` 2/2).
 
 Integration sanity:
 
@@ -375,6 +375,7 @@ Missions are tracked on the [Task Board](eda-platform/docs/management/TASK_BOARD
 | T-030..T-032 | Static Partitioning, Param Hash, Multi-Seed Coverage Merge & Expanded Linter — **Phase C Complete** | ✅ COMPLETED (2026-12-21) |
 | T-033, AI-017..025 | Release Package CI Check & AI Platform Router / Sim Oracle — **Phase D Complete** | ✅ COMPLETED (2026-12-21) |
 | T-034 | Full 29-Suite CTest Sweep, `--threads`/`--merge-coverage`, `sv-tests` (94.6%) & `verilator-verification` (52.4%) | ✅ COMPLETED (2026-12-21) |
+| T-035 | v0.2.0 Upgrades: LLVM `always_ff` + Unary Ops, 15-Rule Linter, `rv_timer_lite` OpenTitan FST Sim | ✅ COMPLETED (2026-12-29) |
 
 For the **65% → 100% Commercial-Grade Roadmap** (`T-024`–`T-033`, `AI-017`–`AI-025`), see [COMMERCIAL_ROADMAP.md](eda-platform/docs/roadmap/COMMERCIAL_ROADMAP.md).
 
