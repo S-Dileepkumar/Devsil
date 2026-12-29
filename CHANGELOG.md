@@ -5,6 +5,11 @@ All notable changes to **DevSil** are documented in this file.
 ## [Unreleased] - v0.2.0-dev
 
 ### Added
+- **Universal CLI & Nightly Compliance (`T-042`, `T-043`):**
+  - Added `--single-unit`, `-y <dir>`, `-v <file>`, `+libext+<ext>` forwarding to Slang (`src/frontend/slang_adapter.cc`, `src/main.cpp`).
+  - Upgraded `-f`/`-F` filelist parser to recursive `parse_filelist()` with cycle guard, nested `-f`, `-y`/`-v`/`+libext+`/`--single-unit`, and `${ENV_VAR}`/`$ENV_VAR` expansion.
+  - Added `--sim-json` structured simulation summary output (`status`, `engine`, `top`, `final_time_ns`, `events_processed`, `delta_cycles`, `waveform`, `errors`, `warnings`, `threads`, `uvm_mode`).
+  - Added nightly GitHub Actions scorecard workflow (`.github/workflows/compliance.yml`).
 - **Accellera UVM IEEE 1800.2-2020 Support (`T-038`, `T-040`):** `--with-uvm` automatically prefers `third_party/uvm-core/src` (with `-DUVM_NO_DPI` and automatic `uvm_pkg.sv` deduplication) and tracks index state in `.devsil_cache/uvm_core.stamp`. Added `--uvm-fast` for instant `<0.05s` clean-room `third_party/uvm/` iteration (`uvm_root::get()`, `uvm_report_server`, `uvm_severity`, `uvm_declare_p_sequencer`, `$time`-stamped log macros).
 - **Module-Internal Signal Extraction (`T-040`):** `slang_adapter.cc` `extractSignals()` populates `mod.signals` with integral `VariableSymbol` / `NetSymbol` declarations, resolving backend `unknown signal` errors across OpenTitan and UVM tops.
 - **Cleaner Human & AI Logs / Waveforms (`T-037`, `T-039`):**

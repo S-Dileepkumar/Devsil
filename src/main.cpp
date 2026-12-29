@@ -23,6 +23,9 @@
 #include "compiler/dependency_analyzer.h"
 #endif
 
+#include <cctype>
+#include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -30,6 +33,7 @@
 #include <string>
 #include <memory>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 using namespace devsil;
@@ -45,6 +49,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  -y <dir>                 library directory search for unresolved modules\n";
     std::cerr << "  -v <file>                library file for unresolved modules\n";
     std::cerr << "  +libext+<ext>            library file extension(s) (e.g. +libext+.sv+.v)\n";
+    std::cerr << "  --sim-json               emit structured JSON simulation summary for CI/AI tools\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -113,8 +118,111 @@ int main(int argc, char** argv) {
     bool run_uvm_extract = false;
     bool show_ai_models = false;
     bool enable_4state = false;              // T-025: --4state flag
+    bool sim_json = false;                   // T-043: --sim-json structured summary
     size_t num_threads = 1;                  // T-030: --threads <N>
     std::vector<std::string> merge_cov_inputs; // T-031: --merge-coverage
+
+    auto expand_env = [](const std::string& input) -> std::string {
+        std::string out;
+        out.reserve(input.size());
+        for (size_t k = 0; k < input.size(); ++k) {
+            if (input[k] == '$' && k + 1 < input.size()) {
+                std::string var;
+                if (input[k + 1] == '{') {
+                    auto end = input.find('}', k + 2);
+                    if (end != std::string::npos) {
+                        var = input.substr(k + 2, end - (k + 2));
+                        k = end;
+                    }
+                } else {
+                    size_t j = k + 1;
+                    while (j < input.size() &&
+                           (std::isalnum(static_cast<unsigned char>(input[j])) || input[j] == '_')) {
+                        ++j;
+                    }
+                    if (j > k + 1) {
+                        var = input.substr(k + 1, j - (k + 1));
+                        k = j - 1;
+                    }
+                }
+                if (!var.empty()) {
+                    const char* val = std::getenv(var.c_str());
+                    out += val ? val : "";
+                    continue;
+                }
+            }
+            out.push_back(input[k]);
+        }
+        return out;
+    };
+
+    std::unordered_set<std::string> visited_filelists;
+    std::function<bool(const std::string&)> parse_filelist =
+        [&](const std::string& raw_path) -> bool {
+        const std::string fl_path = expand_env(raw_path);
+        std::error_code ec;
+        const auto canon = std::filesystem::weakly_canonical(fl_path, ec).string();
+        if (!ec && !visited_filelists.insert(canon).second) return true; // cycle guard
+
+        std::ifstream fl(fl_path);
+        if (!fl.is_open()) {
+            std::cerr << "error: filelist not found: " << fl_path << "\n";
+            return false;
+        }
+        const auto fl_dir = std::filesystem::path(fl_path).parent_path();
+        auto resolve_rel = [&](std::string p) -> std::string {
+            p = expand_env(p);
+            if (!fl_dir.empty() && std::filesystem::path(p).is_relative() &&
+                !std::filesystem::exists(p) && std::filesystem::exists(fl_dir / p)) {
+                return (fl_dir / p).string();
+            }
+            return p;
+        };
+
+        std::string line;
+        while (std::getline(fl, line)) {
+            auto hash_pos = line.find('#');
+            if (hash_pos != std::string::npos) line.erase(hash_pos);
+            auto sl_pos = line.find("//");
+            if (sl_pos != std::string::npos) line.erase(sl_pos);
+            std::istringstream iss(line);
+            std::string tok;
+            while (iss >> tok) {
+                if (tok == "-f" || tok == "-F") {
+                    std::string nested;
+                    if (iss >> nested) {
+                        if (!parse_filelist(resolve_rel(nested))) return false;
+                    }
+                } else if (tok == "-y") {
+                    std::string dir;
+                    if (iss >> dir) defines.push_back("-y " + resolve_rel(dir));
+                } else if (tok == "-v") {
+                    std::string libf;
+                    if (iss >> libf) defines.push_back("-v " + resolve_rel(libf));
+                } else if (tok == "--single-unit") {
+                    defines.push_back("--single-unit");
+                } else if (tok.rfind("+libext+", 0) == 0) {
+                    defines.push_back(expand_env(tok));
+                } else if (tok.rfind("+incdir+", 0) == 0) {
+                    include_paths.push_back(resolve_rel(tok.substr(8)));
+                } else if (tok.rfind("+define+", 0) == 0) {
+                    defines.push_back(expand_env(tok.substr(8)));
+                } else if (tok.rfind("-D", 0) == 0 && tok.size() > 2) {
+                    defines.push_back(expand_env(tok.substr(2)));
+                } else if (tok.rfind("-I", 0) == 0 && tok.size() > 2) {
+                    include_paths.push_back(resolve_rel(tok.substr(2)));
+                } else if (!tok.empty() && tok[0] != '-') {
+                    const std::string src = resolve_rel(tok);
+                    if (!std::filesystem::exists(src)) {
+                        std::cerr << "error: source file in filelist not found: " << src << "\n";
+                        return false;
+                    }
+                    source_files.push_back(src);
+                }
+            }
+        }
+        return true;
+    };
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -123,49 +231,7 @@ int main(int argc, char** argv) {
                 std::cerr << "error: " << arg << " requires a filelist path\n";
                 return 1;
             }
-            const std::string fl_path = argv[++i];
-            std::ifstream fl(fl_path);
-            if (!fl.is_open()) {
-                std::cerr << "error: filelist not found: " << fl_path << "\n";
-                return 1;
-            }
-            const auto fl_dir = std::filesystem::path(fl_path).parent_path();
-            std::string line;
-            while (std::getline(fl, line)) {
-                auto hash_pos = line.find('#');
-                if (hash_pos != std::string::npos) line.erase(hash_pos);
-                auto sl_pos = line.find("//");
-                if (sl_pos != std::string::npos) line.erase(sl_pos);
-                std::istringstream iss(line);
-                std::string tok;
-                while (iss >> tok) {
-                    if (tok.rfind("+incdir+", 0) == 0) {
-                        std::string inc = tok.substr(8);
-                        if (!fl_dir.empty() && std::filesystem::path(inc).is_relative() &&
-                            std::filesystem::exists(fl_dir / inc)) {
-                            inc = (fl_dir / inc).string();
-                        }
-                        include_paths.push_back(inc);
-                    } else if (tok.rfind("+define+", 0) == 0) {
-                        defines.push_back(tok.substr(8));
-                    } else if (tok.rfind("-D", 0) == 0 && tok.size() > 2) {
-                        defines.push_back(tok.substr(2));
-                    } else if (tok.rfind("-I", 0) == 0 && tok.size() > 2) {
-                        include_paths.push_back(tok.substr(2));
-                    } else if (!tok.empty() && tok[0] != '-') {
-                        std::string src = tok;
-                        if (!fl_dir.empty() && std::filesystem::path(src).is_relative() &&
-                            !std::filesystem::exists(src) && std::filesystem::exists(fl_dir / src)) {
-                            src = (fl_dir / src).string();
-                        }
-                        if (!std::filesystem::exists(src)) {
-                            std::cerr << "error: source file in filelist not found: " << src << "\n";
-                            return 1;
-                        }
-                        source_files.push_back(src);
-                    }
-                }
-            }
+            if (!parse_filelist(argv[++i])) return 1;
         } else if (arg == "--with-uvm") {
             with_uvm = true;
         } else if (arg == "--uvm-fast") {
@@ -187,6 +253,8 @@ int main(int argc, char** argv) {
             defines.push_back("-v " + std::string(argv[++i]));
         } else if (arg.rfind("+libext+", 0) == 0) {
             defines.push_back(arg);
+        } else if (arg == "--sim-json") {
+            sim_json = true;
         } else if (arg == "-D") {
             if (i + 1 >= argc) {
                 std::cerr << "error: -D requires a macro\n";
@@ -782,6 +850,37 @@ int main(int argc, char** argv) {
     std::cout << "Final time: " << result.final_time_ns << " ns\n";
     std::cout << "Events processed: " << result.total_events_processed << "\n";
     std::cout << "Delta cycles: " << result.delta_cycles_exercised << "\n";
+    if (sim_json) {
+        size_t n_err = 0, n_warn = 0;
+        for (const auto& d : result.diagnostics) {
+            if (d.severity == ir::Diagnostic::Severity::Error ||
+                d.severity == ir::Diagnostic::Severity::Fatal) ++n_err;
+            else if (d.severity == ir::Diagnostic::Severity::Warning) ++n_warn;
+        }
+        std::string status_str = "Error";
+        switch (result.status) {
+            case runtime::SimResult::Status::Pass: status_str = "Pass"; break;
+            case runtime::SimResult::Status::Fail: status_str = "Fail"; break;
+            case runtime::SimResult::Status::Error: status_str = "Error"; break;
+            case runtime::SimResult::Status::Timeout: status_str = "Timeout"; break;
+            case runtime::SimResult::Status::InfiniteLoop: status_str = "InfiniteLoop"; break;
+        }
+        std::cout << "--- SIM_JSON ---\n"
+                  << "{\n"
+                  << "  \"status\": \"" << status_str << "\",\n"
+                  << "  \"engine\": \"" << sim_backend << "\",\n"
+                  << "  \"top\": \"" << top_module << "\",\n"
+                  << "  \"final_time_ns\": " << result.final_time_ns << ",\n"
+                  << "  \"events_processed\": " << result.total_events_processed << ",\n"
+                  << "  \"delta_cycles\": " << result.delta_cycles_exercised << ",\n"
+                  << "  \"waveform\": \"" << result.vcd_path << "\",\n"
+                  << "  \"diagnostics_count\": " << result.diagnostics.size() << ",\n"
+                  << "  \"errors\": " << n_err << ",\n"
+                  << "  \"warnings\": " << n_warn << ",\n"
+                  << "  \"threads\": " << num_threads << ",\n"
+                  << "  \"uvm_mode\": \"" << (with_uvm ? (uvm_fast ? "fast" : "uvm-core") : "none") << "\"\n"
+                  << "}\n";
+    }
 
     // T-016: runtime diagnostics print through the unified reporter. Exit
     // contract: Fatal -> 2 dominates; Error -> 1; engine status Pass w/o

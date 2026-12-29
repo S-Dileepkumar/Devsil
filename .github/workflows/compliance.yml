@@ -1,0 +1,101 @@
+name: DevSil Nightly Compliance Scorecard
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  compliance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout DevSil
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build build-essential libssl-dev zlib1g-dev verilator gtkwave
+
+      - name: Cache Slang v12.2.0
+        id: cache-slang
+        uses: actions/cache@v4
+        with:
+          path: third_party/slang-install
+          key: slang-v12.2.0-ubuntu24.04-${{ runner.arch }}
+
+      - name: Build Slang v12.2.0 (on cache miss)
+        if: steps.cache-slang.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch v12.2.0 https://github.com/MikePopoloski/slang.git /tmp/slang
+          cmake -S /tmp/slang -B /tmp/slang-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/third_party/slang-install" \
+            -DSLANG_INCLUDE_TESTS=OFF -DSLANG_INCLUDE_TOOLS=OFF -DSLANG_INCLUDE_PYLIB=OFF
+          cmake --build /tmp/slang-build -j"$(nproc)"
+          cmake --install /tmp/slang-build
+          rm -rf /tmp/slang /tmp/slang-build
+
+      - name: Fetch Accellera uvm-core (Apache-2.0)
+        run: git clone --depth 1 https://github.com/accellera-official/uvm-core.git third_party/uvm-core
+
+      - name: Build DevSil
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target DevSil -j"$(nproc)"
+
+      - name: Run Open-Source Compliance Scorecard
+        run: |
+          mkdir -p external_benchmarks
+          git clone --depth 1 https://github.com/pulp-platform/common_cells.git external_benchmarks/common_cells
+          git clone --depth 1 https://github.com/yuravg/uvm_tb_cross_bar.git external_benchmarks/uvm_tb_cross_bar
+          git clone --depth 1 https://github.com/antmicro/verilator-uvm-example.git external_benchmarks/verilator-uvm-example
+
+          BIN=./build/src/DevSil
+          echo "## DevSil Nightly Compliance Scorecard" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Benchmark | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| :--- | :--- |" >> "$GITHUB_STEP_SUMMARY"
+
+          # 1. OpenTitan specimens
+          "$BIN" -f tests/specimens/opentitan_soc/opentitan.f --top opentitan_top >/dev/null
+          echo "| OpenTitan \`opentitan.f\` | PASS |" >> "$GITHUB_STEP_SUMMARY"
+          "$BIN" -f tests/specimens/opentitan_soc/rv_timer.f --top rv_timer_lite >/dev/null
+          echo "| OpenTitan \`rv_timer.f\` | PASS |" >> "$GITHUB_STEP_SUMMARY"
+
+          # 2. antmicro/verilator-uvm-example (--single-unit + uvm-core)
+          "$BIN" --with-uvm --single-unit -I external_benchmarks/verilator-uvm-example \
+            third_party/uvm-core/src/uvm_macros.svh \
+            external_benchmarks/verilator-uvm-example/sig_if.sv \
+            external_benchmarks/verilator-uvm-example/sig_pkg.sv \
+            external_benchmarks/verilator-uvm-example/tb.sv --top tb >/dev/null
+          echo "| \`verilator-uvm-example\` (\`uvm-core\`) | PASS |" >> "$GITHUB_STEP_SUMMARY"
+
+          # 3. yuravg/uvm_tb_cross_bar
+          CB=external_benchmarks/uvm_tb_cross_bar
+          "$BIN" --with-uvm \
+            -I "$CB/rtl" -I "$CB/agents/bus_uvc" -I "$CB/agents/cross_bar_uvc" \
+            -I "$CB/uvm_tb/env" -I "$CB/uvm_tb/virtual_sequences" -I "$CB/uvm_tb/tests" -I "$CB/uvm_tb/tb" \
+            "$CB/rtl/bus_if_pkg.sv" "$CB/rtl/bus_if.sv" "$CB/rtl/bus2bus_mux.sv" "$CB/rtl/cross_bar.sv" \
+            "$CB/agents/bus_uvc/bus_agent_pkg.sv" "$CB/agents/cross_bar_uvc/cross_bar_agent_pkg.sv" \
+            "$CB/uvm_tb/env/env_pkg.sv" "$CB/uvm_tb/virtual_sequences/cross_bar_vseqs_pkg.sv" \
+            "$CB/uvm_tb/tests/test_pkg.sv" "$CB/uvm_tb/tb/cross_bar_tb.sv" --top cross_bar_tb >/dev/null
+          echo "| \`uvm_tb_cross_bar\` (\`uvm-core\`) | PASS |" >> "$GITHUB_STEP_SUMMARY"
+
+          # 4. pulp-platform/common_cells
+          CC=external_benchmarks/common_cells
+          PASS=0; TOTAL=0
+          for f in "$CC"/src/*.sv; do
+            TOTAL=$((TOTAL+1))
+            base=$(basename "$f" .sv)
+            if [ "$base" = "cc_pkg" ] || [ "$base" = "assert_rpt_pkg" ]; then
+              "$BIN" "$f" -I "$CC/include" >/dev/null 2>&1 && PASS=$((PASS+1)) || true
+            else
+              "$BIN" "$CC/src/cc_pkg.sv" "$CC/src/assert_rpt_pkg.sv" "$f" \
+                -I "$CC/include" -y "$CC/src" +libext+.sv --top "$base" >/dev/null 2>&1 && PASS=$((PASS+1)) || true
+            fi
+          done
+          echo "| \`pulp-platform/common_cells\` | ${PASS}/${TOTAL} |" >> "$GITHUB_STEP_SUMMARY"
