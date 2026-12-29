@@ -62,6 +62,7 @@ Claude_EDA_DV_Knowledge_Base/
 graphify-out/
 _quarantine_*/
 AXI/
+external_benchmarks/
 logs/
 memory/
 rough
