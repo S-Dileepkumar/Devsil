@@ -63,7 +63,13 @@ public:
             argstr += file;
         }
         for (const auto& path : include_paths) argstr += " -I" + path;
-        for (const auto& def : defines) argstr += " -D" + def;
+        for (const auto& def : defines) {
+            if (!def.empty() && (def[0] == '-' || def[0] == '+')) {
+                argstr += ' ' + def;
+            } else {
+                argstr += " -D" + def;
+            }
+        }
 
         slang::CommandLine::ParseOptions po;
         po.ignoreProgramName = true;

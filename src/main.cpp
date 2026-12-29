@@ -41,6 +41,10 @@ static void print_usage(const char* prog) {
     std::cerr << "  -D <macro>               define preprocessor macro\n";
     std::cerr << "  --with-uvm               include Accellera uvm-core (IEEE 1800.2-2020) or fallback UVM pkg\n";
     std::cerr << "  --uvm-fast               use lightweight clean-room third_party/uvm (<0.05s parse)\n";
+    std::cerr << "  --single-unit            compile all sources in a single compilation unit (macro sharing)\n";
+    std::cerr << "  -y <dir>                 library directory search for unresolved modules\n";
+    std::cerr << "  -v <file>                library file for unresolved modules\n";
+    std::cerr << "  +libext+<ext>            library file extension(s) (e.g. +libext+.sv+.v)\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -167,6 +171,22 @@ int main(int argc, char** argv) {
         } else if (arg == "--uvm-fast") {
             with_uvm = true;
             uvm_fast = true;
+        } else if (arg == "--single-unit") {
+            defines.push_back("--single-unit");
+        } else if (arg == "-y") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: -y requires a directory path\n";
+                return 1;
+            }
+            defines.push_back("-y " + std::string(argv[++i]));
+        } else if (arg == "-v") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: -v requires a file path\n";
+                return 1;
+            }
+            defines.push_back("-v " + std::string(argv[++i]));
+        } else if (arg.rfind("+libext+", 0) == 0) {
+            defines.push_back(arg);
         } else if (arg == "-D") {
             if (i + 1 >= argc) {
                 std::cerr << "error: -D requires a macro\n";
