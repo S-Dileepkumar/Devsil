@@ -1,6 +1,6 @@
 # DevSil — Modular RTL-to-Simulation EDA Workbench
 
-**Version**: 0.2.0-dev (release baseline: `v0.1.0`)  
+**Version**: 0.2.0  
 **Status**: `29/29` CTest suites passing · `sv-tests` **98.6%** (`635/644`) · Accellera `uvm-core` (IEEE 1800.2-2020) `0 errors`  
 **License**: Apache 2.0  
 **Language**: C++20  

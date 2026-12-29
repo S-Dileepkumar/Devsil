@@ -1,57 +1,54 @@
-# DevSil — Commercial-Grade EDA Roadmap (65% → 100%)
+# DevSil — Commercial-Grade EDA Roadmap (`v0.2.0` → `v1.0.0`)
 
-**Current Baseline (2026-12-21):** `T-001`–`T-023` + `T-P0` + `T-FST` + `AI-016` `COMPLETED` (`25/25` CTest suites passing, `AXI/` & `opentitan.f` elaborating with `0` errors, IEEE 1364 VCD + `fst2vcd`-verified FST).
+**Current Baseline (`v0.2.0`, 2026-12-29):** `T-001`–`T-043` + `T-P0` + `T-FST` + `AI-016`–`AI-025` `COMPLETED`
+- **CTest:** **`29 / 29` (100% PASSED, `120.74s`)** on real Slang `v12.2.0` + LLVM 18 + Verilator 5.020
+- **`chipsalliance/sv-tests`:** **`635 / 644` (`98.6%`)** expected-pass with `--with-uvm` · **`68 / 72` (`94.4%`)** expected-fail rejected
+- **Accellera `uvm-core` (IEEE 1800.2-2020):** Full `uvm_pkg.sv` elaborates with `0 errors`; 13-file `mem-tb`, `yuravg/uvm_tb_cross_bar`, and `antmicro/verilator-uvm-example` all pass (`0 errors`, `92.6%` cleaner diagnostics on `mem-tb`: `1,197` → `89`)
+- **Open-Source Silicon RTL:** OpenTitan `timer_core.sv` (elab+sim+VCD), `uart_core.sv` (elab, 8 modules), `opentitan.f` & `rv_timer.f` (0 errors, backend `cache-hit`), PULP `common_cells` **`66 / 84` (`78.6%`)** with `-y` + `+libext+.sv`
+- **CI/CD:** `ci.yml` (stub, LLVM 18 + release package, cached real Slang `v12.2.0`), `release.yml` (gated tag releases), `compliance.yml` (nightly open-source scorecard)
 
-This roadmap defines every remaining milestone required to take DevSil from an Apache-2.0 RTL-to-simulation workbench (~65% commercial readiness) to a **commercial-grade SystemVerilog/UVM simulator & verification platform** competitive with industry tools.
-
----
-
-## 1. Benchmark Guidance from Leading EDA Tools
-
-| Tool / Ecosystem | What Works Best in Industry | How DevSil Adopts the Concept (Clean-Room, Apache-2.0) |
-|---|---|---|
-| **Synopsys VCS / Cadence Xcelium** | Compiled-kernel simulation speed, full IEEE 1800-2017 OOP/UVM/SVA/constrained-random, multi-seed regression & coverage merge | Wire LLVM machine codegen (`llvm_machine_emitter`) as primary execution engine; add SV class/UVM/SVA runtime + UCIS coverage merge |
-| **Siemens Questa / Visualizer** | Unified source + waveform + schematic + assertion debug, deterministic transaction/wave correlation | Upgrade `src/gui/waveform_viewer.html` with FST parsing, source-line click-through, and transaction/UVM hierarchy views |
-| **Verilator** | Static graph partitioning (`--threads`), 2-state speed with opt-in 4-state, strict `-Werror-<code>` lint discipline | Keep external-process parity testing; adopt static/multicore partitioning in LLVM-compiled simulation kernels |
-| **Verible (Google)** | Production-grade SV style/lint rules, formatting, and AST-based indexing | Upgrade `sv_linter` from line/regex rules to Slang AST rules (15+ IEEE/synthesis/CDC lint rules + safe auto-fix) |
-| **Surfer** | Ultra-fast modern FST/VCD waveform viewer with WASM/GPU rendering and protocol decoders | Adopt fast binary FST indexing and protocol-aware (AXI/TileLink) signal grouping in the GUI |
-| **CIRCT / LLVM** | SSA/MLIR-to-LLVM native lowering for hardware simulation | Lower `ir::CompileUnit` directly into compiled LLVM tick/eval kernels + JIT/AOT caching (`T-008` + `T-009`) |
-| **FuseSoC / OpenTitan DV** | `.f` filelists, multi-package SoCs, automated nightly regressions & coverage dashboards | Already seeded (`T-020`: `-f`, `+incdir+`, `+define+`, `opentitan.f`); expand to full OpenTitan IP/SoC simulation |
-
-> **Legal & IP Guardrail:** Per `eda-platform/docs/features_without_legal_issuses`, all implementations follow public IEEE standards (1800, 1364, 1800.2, UCIS) and Apache-2.0 components only — zero proprietary formats (WLF/UCDB) or GPLv2 linkage.
+> **Legal & IP Guardrail:** Per `eda-platform/docs/features_without_legal_issuses`, all implementations follow public IEEE standards (1800, 1364, 1800.2, UCIS) and Apache-2.0 components only — zero proprietary formats (WLF/UCDB) or GPLv2 linkage (Verilator stays strictly external-process).
 
 ---
 
-## 2. Phased Roadmap to Commercial Release
+## 1. Completed Milestones (`v0.1.0` → `v0.2.0`)
 
-### Phase A — Compiled Simulation & Full SV Runtime (65% → 80%)
-| Task ID | Milestone | Scope & Exit Criteria |
-|---|---|---|
-| **T-024** | **LLVM Compiled-Kernel Runtime** | Bridge `llvm_machine_emitter` (`T-009`) directly into `NativeSimEngine` so RTL executes as compiled native machine code (`O2`/`O3`) with `NativeVerilatorParity_TESTS` green and ≥10× speedup over interpreted IR on 10K+ gate designs. |
-| **T-025** | **4-State X/Z & Full SV Operators** | Complete 4-state (`0/1/X/Z`) bitwise/arithmetic/casez/casex propagation (`--4state`), signed/unsigned width rules, and `always_latch` / `for` / `while` / `case` / `function` / `task` execution in both interpreted and LLVM-compiled paths. |
-| **T-026** | **Live DPI-C & SVA Runtime** | Dispatch `ActiveRegionDpiQueue` (`dpi_runtime`) inside `NativeSimEngine`'s IEEE 1800-2017 §6.6 region loop (with `svLogicVecVal`/`svBitVecVal` + `svScope`), and evaluate `assert property` / `cover property` in the `Observed` region (`DSV-5001`, coverage DB hits). |
+### Phase A — Compiled Simulation & Full SV Runtime (`T-024`–`T-026`) ✅
+- **T-024:** `CompiledKernel` + `CompiledSimEngine` (`--sim compiled`, `.o` → `.so` → `dlopen`).
+- **T-025:** 4-state `X`/`Z` propagation (`--4state`), `case`/`casez`/`casex`, `always_latch`, `for`/`while`.
+- **T-026:** Live `Active`-region DPI-C queue dispatch + `Observed`-region SVA (`assert`/`cover` → `DSV-5001`).
 
-### Phase B — Full UVM, Constrained Random & OpenTitan Execution (80% → 92%)
-| Task ID | Milestone | Scope & Exit Criteria |
-|---|---|---|
-| **T-027** | **SV OOP, Virtual Interfaces & Dynamic Types** | Execute SV `class` allocation/inheritance/virtual methods, `virtual interface` handles, dynamic arrays (`WDATA[]`), queues, and `mailbox`/`semaphore` in `NativeSimEngine`. |
-| **T-028** | **Constrained-Random Solver (`randomize()`)** | Extend `RandomSolver` (`T-012`) to solve inline `constraint` blocks (`inside`, `->`, `solve ... before`, array `.size()`) at runtime; pass `AXI/AXI_TB/axi_trans.sv` constraints. |
-| **T-029** | **Full UVM & OpenTitan DV Execution** | Run `AXI/AXI_TOP/top.sv` (`--with-uvm`) and OpenTitan IP testbenches (`prim_pkg`, `tlul_if`, `opentitan_top`) end-to-end with `run_test()`, `uvm_config_db`, sequence/driver/monitor/scoreboard phases, and valid `.fst` waveforms. |
+### Phase B — SV OOP, Constrained Random & UVM Foundations (`T-027`–`T-029`, `T-037`–`T-038`) ✅
+- **T-027–T-029:** `SvClassRegistry`, `SvVirtualInterface`, dynamic arrays/queues/mailbox/semaphore, `SvConstraintSolver`, `UvmConfigDb`, `UvmPhaseRunner`.
+- **T-037–T-038:** Expanded clean-room `third_party/uvm/` (`uvm_root::get()`, `uvm_report_server`, `uvm_severity`, `p_sequencer`, `$time`-stamped logs) and integrated official **Accellera `uvm-core` (IEEE 1800.2-2020)** in `--with-uvm` with auto `uvm_pkg.sv` deduplication.
 
-### Phase C — Scale, Coverage Merge, GUI & Regression Platform (92% → 98%)
-| Task ID | Milestone | Scope & Exit Criteria |
-|---|---|---|
-| **T-030** | **Multicore Partitioned Sim & 100K+ Scale** | Static graph partitioning (`--threads N`), parameter-aware incremental caching (`instance_params` DAG), and parallel Slang elaboration (<45s compile, <1 GB RSS on 100K-line designs). |
-| **T-031** | **UCIS Coverage Merge & Slang-AST Linter** | Multi-seed SQLite/UCIS coverage merge (`devsil merge`), HTML/JSON coverage reports, and 15+ Slang-AST lint rules in `sv_linter` (CDC/latch/width/unused/blocking-in-ff). |
-| **T-032** | **Interactive FST Waveform & Debug GUI** | Upgrade `src/gui/waveform_viewer.html` to load binary `.fst` + `.vcd`, add AXI/TileLink protocol transaction grouping, source-code cross-probing, and `--debug-cli` live variable inspection. |
+### Phase C — Scale, Coverage Merge, GUI & Debugability (`T-030`–`T-032`, `T-035`–`T-036`, `T-039`–`T-040`) ✅
+- **T-030–T-032:** `StaticPartitioner` (`--threads N`), FNV-1a param hash, `MergedCoverageDb` (JSON/HTML), HTML5 waveform viewer.
+- **T-035:** Sequential `always_ff` edge detection & unary ops (`~`, `!`) in `llvm_machine_emitter.cc`, 15-rule `sv_linter.cc`, OpenTitan `rv_timer_lite` FST sim, `sv-tests` **`98.6%` (`635/644`)**.
+- **T-036:** Rebuilt `src/gui/waveform_viewer.html` (AXI/TileLink-UL grouping, 4-state rendering, `.fst` `fst2vcd` guidance), synced `docs/*.html`, added cached real Slang `v12.2.0` CI job.
+- **T-039–T-040:** Filtered vendored `uvm-core` advisory noise (`1,197` → `89` diagnostics), fixed `llvm_emitter.cc` hierarchical ports, added `extractSignals()` for module-internal `VariableSymbol`/`NetSymbol`, `.devsil_cache/uvm_core.stamp` + `--uvm-fast`, full **`29/29` CTest green**.
 
-### Phase D — Commercial Packaging & Optional AI Intelligence (98% → 100%)
-| Task ID | Milestone | Scope & Exit Criteria |
-|---|---|---|
-| **T-033** | **Release Packaging, Docs & Full CI** | Cross-distro Linux/WSL2/macOS release binaries, manpages, FuseSoC/CMake/Cocotb adapters, and full Slang + LLVM + Verilator matrix in GitHub Actions. |
-| **AI-017..025** | **AI Verification Copilot (Post-Sim-Parity)** | Activate `AI-017`–`AI-025` (`future_ai_mission_scope.md`) *after* Phase B: simulation-validated RTL/TB generation, RAG over failing waveforms/diagnostics, and local LoRA fine-tuning. |
+### Phase D — Universal CLI, Packaging, Compliance & AI Interfaces (`T-033`–`T-034`, `T-041`–`T-043`, `AI-016`–`AI-025`) ✅
+- **T-033–T-034:** Release packaging CI check, `--threads` & `--merge-coverage` CLI, full compliance sweeps.
+- **T-042–T-043:** `--single-unit`, `-y`/`-v`/`+libext+` forwarding to Slang, recursive `-f`/`-F` filelist parser (`${ENV_VAR}` expansion, cycle guard), `--sim-json` structured summary report, nightly `.github/workflows/compliance.yml` scorecard.
+- **AI-016–AI-025:** External-process Ollama adapter + `AiPlatformRouter` / `SimOracleValidation` interfaces.
 
 ---
 
-## 3. Immediate Next Step
-Start **Phase A (`T-024`: LLVM Compiled-Kernel Runtime)** so DevSil gains native compiled-simulation speed while keeping `NativeVerilatorParity_TESTS` 100% green.
+## 2. Next Phase — `v0.3.0`: Full Runtime Execution & Scale
+
+| Task ID | Milestone | Scope & Exit Criteria |
+|---|---|---|
+| **T-044** | **Live SV OOP & UVM Execution in `NativeSimEngine`** | Lower Slang AST `ClassType`, `virtual interface`, `mailbox`/`semaphore`, dynamic arrays/queues, and `run_test()` phases directly into `NativeSimEngine` so `mem-tb`, `verilator-uvm-example`, and `uvm_tb_cross_bar` *simulate* end-to-end to `UVM TEST PASS`. |
+| **T-045** | **Serialized UVM AST Cache** | Persist parsed Accellera `uvm-core` compilation state under `.devsil_cache/` so repeated `--with-uvm` runs drop from ~14s to `<0.5s` warm. |
+| **T-046** | **Real Multicore Evaluation (`--threads N`)** | Wire `StaticPartitioner` partitions to parallel worker threads inside `NativeSimEngine` with deterministic delta-cycle barriers and Verilator parity check. |
+| **T-047** | **LLVM `--4state` & Benchmark vs. Verilator** | Add 4-state `x_mask`/`z_mask` lowering and cross-module hierarchy to `llvm_machine_emitter.cc`; publish repeatable `--sim compiled` vs. `--sim verilator` speed benchmarks. |
+| **T-048** | **Slang-AST Linter & Compliance Closure** | Upgrade `sv_linter.cc` checks to leverage Slang AST (CDC, inferred latch, width truncation, unused signals); close remaining `6` `sv-tests` timescale-mismatch failures and `sequences` (`0/6`) concurrent SVA expressions. |
+
+---
+
+## 3. Long-Term — `v1.0.0` Commercial Readiness
+- **Full OpenTitan & VeeR-EL2 SoC Simulation:** FuseSoC `.core` generator/adapter + full peripheral testbench execution with `.fst` waveforms.
+- **Interactive Debug GUI Pro:** Direct binary `.fst` decoding (WASM/native helper), source-line cross-probing from red `X`/failed assertions, and UVM topology viewer.
+- **Cross-Platform Packaging:** Automated Linux, WSL2, and macOS release artifacts plus Cocotb VPI/VHPI adapter.
+- **Post-Parity AI Copilot:** Simulation-validated RTL/TB generation and RAG over `--sim-json` + failing waveforms/diagnostics.

@@ -2,7 +2,7 @@
 
 All notable changes to **DevSil** are documented in this file.
 
-## [Unreleased] - v0.2.0-dev
+## [0.2.0] - 2026-12-29
 
 ### Added
 - **Universal CLI & Nightly Compliance (`T-042`, `T-043`):**
@@ -23,7 +23,9 @@ All notable changes to **DevSil** are documented in this file.
 - **`chipsalliance/sv-tests`:** `635/644` (`98.6%`) expected-pass with `--with-uvm`, `68/72` (`94.4%`) expected-fail rejected.
 - **Real Open-Source Silicon & UVM:**
   - `lowRISC/opentitan`: `timer_core.sv` **PASS** (elab+sim + VCD), `uart_core.sv` **PASS** (elab, 8 modules), `opentitan.f` & `rv_timer.f` **PASS** (0 errors, backend `cache-hit`).
-  - `pulp-platform/common_cells`: `42/84` standalone SV modules **PASS**.
+  - `pulp-platform/common_cells`: **`66/84` (`78.6%`)** SV modules **PASS** with `-y` + `+libext+.sv`.
+  - `antmicro/verilator-uvm-example` (`--single-unit --with-uvm` + Accellera `uvm-core`): **PASS** (`0 errors, 1 warning`, `26` diagnostics, backend `cache-hit`).
+  - `yuravg/uvm_tb_cross_bar` (`--with-uvm` + Accellera `uvm-core`): **PASS** (`0 errors, 1 warning`, `26` diagnostics).
   - 13-file UVM `mem-tb` (`--with-uvm` + Accellera `uvm-core`): **`0 errors`, `89` diagnostics, `Compile (opt-level 1): success` (`build/ll/tbench_top.ll`)**.
   - `antmicro/verilator-verification` (`--with-uvm`): `uvm-tests` `1/1`, `extra-uvm-features` `12/13`, `rand-types` `4/4`, `randomize` `2/2`.
 
