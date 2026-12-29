@@ -2,365 +2,560 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>DevSil Waveform Viewer — T-015</title>
+  <title>DevSil Waveform Viewer</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    :root { --bg:#fafafa; --fg:#111; --muted:#666; --accent:#0066cc; --sel:#0066cc20; --border:#ddd; }
-    @media (prefers-color-scheme: dark) { :root { --bg:#111; --fg:#e0e0e0; --muted:#888; --accent:#3399ff; --sel:#0066cc30; --border:#333; } }
-    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 12px; line-height: 1.4; }
-    .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --panel-2: #0b1220; --fg: #e2e8f0;
+      --muted: #94a3b8; --accent: #38bdf8; --accent-2: #818cf8; --sel: #38bdf822;
+      --border: #334155; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+      --axi: #38bdf8; --tlul: #a78bfa; --clk: #22c55e;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc; --panel: #ffffff; --panel-2: #f1f5f9; --fg: #0f172a;
+        --muted: #475569; --accent: #0284c7; --accent-2: #4f46e5; --sel: #0284c718;
+        --border: #cbd5e1; --ok: #16a34a; --warn: #d97706; --err: #dc2626;
+        --axi: #0284c7; --tlul: #7c3aed; --clk: #16a34a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--fg);
+      margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .toolbar {
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+      padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 14px; margin-right: 6px; color: var(--accent); }
     .file-input { display: none; }
-    .btn { padding: 6px 12px; font-size: 13px; cursor: pointer; border: 1px solid var(--border); background: #fff; color: var(--fg); border-radius: 4px; }
-    .btn:hover { background: #f5f5f5; }
-    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .panel { border: 1px solid var(--border); background: var(--bg); margin-top: 12px; max-height: 500px; overflow: hidden; }
-    .panel-header { padding: 8px 12px; background: #f8f8f8; font-weight: 600; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
-    .sig-list { height: 400px; overflow-y: auto; padding: 4px; }
-    .sig-item { padding: 3px 6px; font-size: 12px; cursor: pointer; border-radius: 3px; margin: 1px 0; }
-    .sig-item:hover { background: var(--sel); }
-    .sig-item.selected { background: var(--accent); color: #fff; }
-    .canvas-wrapper { position: relative; height: 500px; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .status { padding: 8px 12px; background: #e8e8e8; margin-top: 8px; font-size: 12px; }
-    .controls { padding: 8px 12px; background: #f8f8f8; font-size: 12px; }
-    .ctrl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      padding: 5px 10px; font-size: 12px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--fg);
+      border-radius: 6px; font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 600; }
+    .search {
+      padding: 5px 8px; font-size: 12px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--fg); border-radius: 6px; min-width: 170px;
+    }
+    .spacer { flex: 1; }
+    .status { font-size: 12px; color: var(--muted); }
+    .banner {
+      display: none; padding: 8px 12px; background: #f59e0b22;
+      border-bottom: 1px solid var(--warn); font-size: 12px; align-items: center; gap: 10px;
+    }
+    .banner.show { display: flex; }
+    .banner code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, monospace; }
+    .workspace { display: flex; flex: 1; min-height: 0; }
+    .sidebar {
+      width: 280px; min-width: 200px; max-width: 420px; resize: horizontal; overflow: auto;
+      background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 6px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between;
+    }
+    .group-header {
+      padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+      background: var(--panel-2); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; user-select: none;
+    }
+    .group-tag { font-size: 10px; padding: 1px 5px; border-radius: 99px; font-weight: 600; }
+    .tag-axi { background: #38bdf826; color: var(--axi); }
+    .tag-tlul { background: #a78bfa26; color: var(--tlul); }
+    .tag-clk { background: #22c55e26; color: var(--clk); }
+    .tag-other { background: #94a3b826; color: var(--muted); }
+    .sig-row {
+      padding: 4px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid #33415533;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      height: 28px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .sig-row:hover { background: var(--sel); }
+    .sig-row.selected { background: var(--sel); border-left: 3px solid var(--accent); padding-left: 7px; }
+    .sig-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sig-meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .canvas-area { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--panel-2); }
+    .ruler-wrap { height: 24px; background: var(--panel); border-bottom: 1px solid var(--border); overflow: hidden; }
+    .wave-scroll { flex: 1; overflow: auto; position: relative; }
+    canvas { display: block; }
+    .footer {
+      padding: 4px 12px; font-size: 11px; color: var(--muted);
+      background: var(--panel); border-top: 1px solid var(--border);
+      display: flex; gap: 16px; align-items: center;
+    }
+    .legend { display: inline-flex; gap: 10px; align-items: center; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <input type="file" class="file-input" id="fileInput" accept=".vcd,.sv,*.sv">
-    <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Load VCD</button>
-    <button class="btn" onclick="clearCanvas()">Clear</button>
-    <span id="status" class="status">No waveform loaded</span>
+    <span class="brand">DevSil Waveform</span>
+    <input type="file" class="file-input" id="fileInput" accept=".vcd,.fst">
+    <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">Open VCD / FST</button>
+    <button class="btn" id="groupToggle" onclick="toggleGrouping()">Grouping: On</button>
+    <button class="btn" onclick="zoomBy(1.5)">Zoom +</button>
+    <button class="btn" onclick="zoomBy(1/1.5)">Zoom −</button>
+    <button class="btn" onclick="fitView()">Fit</button>
+    <button class="btn" onclick="loadDemo()">Load AXI+TLUL Demo</button>
+    <input class="search" id="searchInput" type="search" placeholder="Filter signals..." oninput="renderAll()">
+    <span class="spacer"></span>
+    <span id="status" class="status">Ready — drop or open a .vcd (or .fst for conversion guidance)</span>
   </div>
 
-  <div class="panel">
-    <div class="panel-header">
-      <span>Signals</span>
-      <span>Actions</span>
-    </div>
-    <div class="sig-list" id="sigList">
-      <div style="color: var(--muted); font-size: 11px; padding: 8px;">
-        Load a VCD file to display signals
+  <div class="banner" id="fstBanner">
+    <span id="fstMsg"></span>
+    <code id="fstCmd"></code>
+    <button class="btn" onclick="copyFstCmd()">Copy Command</button>
+    <span class="spacer"></span>
+    <button class="btn" onclick="document.getElementById('fstBanner').classList.remove('show')">Dismiss</button>
+  </div>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>Signals</span>
+        <span id="sigCount">0</span>
       </div>
-    </div>
+      <div id="sigList">
+        <div class="empty">Open a VCD file or click <strong>Load AXI+TLUL Demo</strong>.</div>
+      </div>
+    </aside>
+
+    <section class="canvas-area">
+      <div class="ruler-wrap"><canvas id="rulerCanvas" height="24"></canvas></div>
+      <div class="wave-scroll" id="waveScroll">
+        <canvas id="waveCanvas"></canvas>
+      </div>
+    </section>
   </div>
 
-  <div class="canvas-wrapper">
-    <canvas id="waveCanvas" width="800" height="500"></canvas>
-  </div>
-
-  <div class="controls">
-    <div class="ctrl-row">
-      <span id="sigCount">0 signals</span>
-      <span id="zoomVal">zoom: 1x</span>
-    </div>
-    <div class="ctrl-row">
-      <button class="btn" onclick="resetView()">Reset view</button>
-    </div>
+  <div class="footer">
+    <span id="timescaleInfo">Timescale: —</span>
+    <span id="cursorInfo">Cursor: —</span>
+    <span id="zoomInfo">Zoom: 1.0x</span>
+    <span class="spacer"></span>
+    <span class="legend">
+      <span><i class="dot" style="background:var(--ok)"></i>1 / Valid</span>
+      <span><i class="dot" style="background:var(--err)"></i>X (Unknown)</span>
+      <span><i class="dot" style="background:var(--warn)"></i>Z (Hi-Z)</span>
+    </span>
   </div>
 
   <script>
-    let vcdData = null;
-    let signals = [];
-    let selectedSig = null;
-    let zoom = 1;
-    let canvasWidth = 800;
-    let canvasHeight = 500;
+    const ROW_H = 28;
+    const GROUP_H = 25;
+    let model = { timescale: '1ns', maxTime: 0, signals: [] };
+    let selectedId = null;
+    let groupingEnabled = true;
+    let collapsedGroups = new Set();
+    let pxPerUnit = 8;
+    let cursorTime = null;
+    let visibleRows = [];
 
-    const sigList = document.getElementById('sigList');
+    const statusEl = document.getElementById('status');
+    const sigListEl = document.getElementById('sigList');
+    const sigCountEl = document.getElementById('sigCount');
     const waveCanvas = document.getElementById('waveCanvas');
-    const ctx = waveCanvas.getContext('2d');
-    const status = document.getElementById('status');
-    const sigCount = document.getElementById('sigCount');
-    const zoomVal = document.getElementById('zoomVal');
+    const rulerCanvas = document.getElementById('rulerCanvas');
+    const waveScroll = document.getElementById('waveScroll');
+    const wCtx = waveCanvas.getContext('2d');
+    const rCtx = rulerCanvas.getContext('2d');
 
-    // Resize canvas
-    function resizeCanvas() {
-      canvasWidth = waveCanvas.offsetWidth;
-      canvasHeight = waveCanvas.offsetHeight;
-      waveCanvas.width = canvasWidth * window.devicePixelRatio || 800;
-      waveCanvas.height = canvasHeight * window.devicePixelRatio || 500;
-      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
-      render();
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
 
-    // Parse VCD file content
-    function parseVcd(content) {
-      const lines = content.split('\n');
-      const signals = {};
-      const timeSteps = [];
-      let scope = '';
-      let varDefinitions = [];
+    // Classify signal into protocol group (AXI, TileLink UL, Clocks/Resets, Other)
+    function classifySignal(fullName) {
+      const n = fullName.toLowerCase();
+      if (/(^|[._])(clk|clock|aclk|pclk|rst|reset|aresetn|rst_ni|rst_n)($|[._\d])/.test(n)) {
+        return { key: 'clk', label: 'Clocks & Resets', cls: 'tag-clk', order: 0 };
+      }
+      if (/(^|[._])(awaddr|awvalid|awready|awid|awlen|awsize|awburst)/.test(n)) {
+        return { key: 'axi_aw', label: 'AXI Write Address (AW)', cls: 'tag-axi', order: 1 };
+      }
+      if (/(^|[._])(wdata|wstrb|wvalid|wready|wlast)/.test(n)) {
+        return { key: 'axi_w', label: 'AXI Write Data (W)', cls: 'tag-axi', order: 2 };
+      }
+      if (/(^|[._])(bresp|bvalid|bready|bid)/.test(n)) {
+        return { key: 'axi_b', label: 'AXI Write Resp (B)', cls: 'tag-axi', order: 3 };
+      }
+      if (/(^|[._])(araddr|arvalid|arready|arid|arlen|arsize|arburst)/.test(n)) {
+        return { key: 'axi_ar', label: 'AXI Read Address (AR)', cls: 'tag-axi', order: 4 };
+      }
+      if (/(^|[._])(rdata|rresp|rvalid|rready|rlast|rid)/.test(n)) {
+        return { key: 'axi_r', label: 'AXI Read Data (R)', cls: 'tag-axi', order: 5 };
+      }
+      if (/(^|[._])(a_valid|a_ready|a_opcode|a_param|a_size|a_source|a_address|a_mask|a_data|tl_i|a_)/.test(n)) {
+        return { key: 'tlul_a', label: 'TileLink-UL Request (A)', cls: 'tag-tlul', order: 6 };
+      }
+      if (/(^|[._])(d_valid|d_ready|d_opcode|d_param|d_size|d_source|d_sink|d_data|d_error|tl_o|d_)/.test(n)) {
+        return { key: 'tlul_d', label: 'TileLink-UL Response (D)', cls: 'tag-tlul', order: 7 };
+      }
+      return { key: 'other', label: 'Signals', cls: 'tag-other', order: 99 };
+    }
+
+    // Proper IEEE-1364 VCD parser supporting short IDs, hierarchical scopes, scalar & vector 4-state values
+    function parseVcd(text) {
+      const lines = text.split(/\r?\n/);
+      const scopes = [];
+      const byId = new Map();
+      const signals = [];
+      let timescale = '1ns';
       let currentTime = 0;
-      let definedVars = new Set();
+      let maxTime = 0;
+      let inDefs = true;
 
-      // First pass: collect $var definitions and $upscope/$scope
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
 
-        // $scope block
-        const scopeMatch = line.match(/^\$scope\s+(\S+)/);
-        if (scopeMatch) { scope = scopeMatch[1]; continue; }
-        const upscopeMatch = line.match(/^\$upscope\s*$/);
-        if (upscopeMatch) { scope = ''; continue; }
-
-        // $var definition: $var <type> <width> <name> $var
-        const varMatch = line.match(/^\$var\s+(\S+)\s+(\d+)\s+([^\n$]+)\s*\$var/m);
-        if (varMatch) {
-          const [, type, width, name] = varMatch;
-          const cleanName = name.trim();
-          varDefinitions.push({
-            type, width: parseInt(width, 10), name: cleanName,
-            hierarchical: scope ? scope + '.' + cleanName : cleanName
-          });
-          definedVars.add(cleanName);
-        }
-
-        // $dumpvars / $enddefinitions
-        if (line === '$dumpvars' || line === '$enddefinitions') {
-          // next lines will have value changes
-        }
-
-        // $timescale
-        if (line.match(/^\$timescale/)) {
-          // skip
-        }
-
-        // $date, $version
-        if (line.match(/^\$date|^\$version/)) {
-          // skip
-        }
-
-        // $end
-        if (line === '$end') { varDefinitions = []; } // reset after module end
-      }
-
-      // Build signal entries
-      const signalList = [];
-      for (const v of varDefinitions) {
-        signals[v.hierarchical] = {
-          name: v.name,
-        fullName: v.hierarchical,
-        width: v.width,
-        values: []  // time-value pairs
-        };
-        signalList.push(v.hierarchical);
-      }
-
-      // Second pass: parse value changes
-      let inVarRegion = false;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-
-        // Time stamp
-        const timeMatch = line.match(/^\#(\d+)/);
-        if (timeMatch) {
-          currentTime = parseInt(timeMatch[1], 10);
-          timeSteps.push({ time: currentTime, sigs: new Map() });
-          inVarRegion = true;
+        if (inDefs) {
+          if (line.startsWith('$timescale')) {
+            const m = line.match(/\$timescale\s+([^\s$]+)/);
+            if (m) timescale = m[1];
+            else if (i + 1 < lines.length) timescale = lines[i + 1].replace('$end', '').trim() || timescale;
+            continue;
+          }
+          if (line.startsWith('$scope')) {
+            const parts = line.split(/\s+/);
+            if (parts.length >= 3) scopes.push(parts[2]);
+            continue;
+          }
+          if (line.startsWith('$upscope')) {
+            scopes.pop();
+            continue;
+          }
+          if (line.startsWith('$var')) {
+            const parts = line.split(/\s+/);
+            // $var <type> <width> <id> <name> [range] $end
+            if (parts.length >= 5) {
+              const type = parts[1];
+              const width = parseInt(parts[2], 10) || 1;
+              const id = parts[3];
+              const name = parts[4];
+              const fullName = scopes.length ? scopes.join('.') + '.' + name : name;
+              const sig = { id, type, width, name, fullName, group: classifySignal(fullName), changes: [] };
+              signals.push(sig);
+              if (!byId.has(id)) byId.set(id, []);
+              byId.get(id).push(sig);
+            }
+            continue;
+          }
+          if (line.startsWith('$enddefinitions')) {
+            inDefs = false;
+            continue;
+          }
           continue;
         }
 
-        // $dumpvars start
-        if (line === '$dumpvars') { inVarRegion = true; continue; }
-        // $enddefinitions
-        if (line === '$enddefinitions') { inVarRegion = true; continue; }
-        // $end
-        if (line === '$end') { inVarRegion = false; continue; }
+        if (line[0] === '#') {
+          currentTime = parseInt(line.slice(1), 10) || 0;
+          if (currentTime > maxTime) maxTime = currentTime;
+          continue;
+        }
+        if (line[0] === '$') continue;
 
-        // Value change line: typically binary value followed by signal name(s)
-        if (inVarRegion && line.length > 2) {
-          // Try to parse: value signal_name1 signal_name2 ...
-          // VCD format may have: b101 x y z or just 1 clk
+        const first = line[0];
+        if (first === '0' || first === '1' || first === 'x' || first === 'X' || first === 'z' || first === 'Z') {
+          const id = line.slice(1).trim();
+          const targets = byId.get(id);
+          if (targets) {
+            const val = first.toLowerCase();
+            for (const s of targets) s.changes.push({ t: currentTime, v: val });
+          }
+        } else if (first === 'b' || first === 'B' || first === 'r' || first === 'R') {
           const parts = line.split(/\s+/);
           if (parts.length >= 2) {
-            const valStr = parts[0];
-            // Find signal names that are in our defined vars
-            for (let j = 1; j < parts.length; j++) {
-              const sigName = parts[j].trim();
-              if (signals[sigName]) {
-                // Record value at this time
-                signals[sigName].values.push({
-                  time: currentTime,
-                  value: valStr
-                });
-              }
-              // Also check hierarchical
-              if (signals[sigName] === undefined && scope) {
-                // Try full hierarchical name
-                const full = scope + '.' + sigName;
-                if (signals[full]) {
-                  signals[full].values.push({
-                    time: currentTime,
-                    value: valStr
-                  });
-                }
-              }
+            const val = parts[0].slice(1).toLowerCase();
+            const id = parts[1];
+            const targets = byId.get(id);
+            if (targets) {
+              for (const s of targets) s.changes.push({ t: currentTime, v: val });
             }
           }
         }
       }
 
-      return { signals, signalList };
+      return { timescale, maxTime: Math.max(maxTime, 10), signals };
     }
 
-    // Load VCD file
-    document.getElementById('fileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
+    function formatBusValue(binStr) {
+      if (!binStr) return '';
+      if (binStr.includes('x')) return 'X';
+      if (binStr.includes('z')) return 'Z';
+      if (binStr.length <= 4) return '0b' + binStr;
+      try { return '0x' + BigInt('0b' + binStr).toString(16).toUpperCase(); }
+      catch { return binStr; }
+    }
+
+    function handleFile(file) {
       if (!file) return;
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.fst')) {
+        const out = file.name.replace(/\.fst$/i, '.vcd');
+        const cmd = `fst2vcd "${file.name}" -o "${out}"`;
+        document.getElementById('fstMsg').textContent =
+          `FST binary archive detected (${file.name}, ${(file.size / 1024).toFixed(1)} KiB). Convert to VCD for browser inspection or open directly in GTKWave:`;
+        document.getElementById('fstCmd').textContent = cmd;
+        document.getElementById('fstBanner').classList.add('show');
+        statusEl.textContent = `FST file selected: ${file.name} (awaiting VCD conversion)`;
+        return;
+      }
+      document.getElementById('fstBanner').classList.remove('show');
       const reader = new FileReader();
-      reader.onload = (e) => {
-        status.textContent = 'Parsing VCD...';
-        const result = parseVcd(e.target.result);
-        vcdData = result;
-        signals = result.signals;
-        signalList.innerHTML = '';
-        renderSignalList();
-        status.textContent = `Loaded ${Object.keys(signals).length} signals`;
+      reader.onload = (ev) => {
+        model = parseVcd(String(ev.target.result || ''));
+        selectedId = null;
+        statusEl.textContent = `Loaded ${file.name} — ${model.signals.length} signals, ${model.maxTime} ${model.timescale}`;
+        fitView();
       };
       reader.readAsText(file);
+    }
+
+    document.getElementById('fileInput').addEventListener('change', (e) => handleFile(e.target.files[0]));
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
     });
 
-    function renderSignalList() {
-      if (!signals || Object.keys(signals).length === 0) {
-        sigList.innerHTML = '<div style="color: var(--muted); font-size: 11px; padding: 8px;">No signals loaded</div>';
-        return;
-      }
-
-      let html = '';
-      let i = 0;
-      for (const [hierarchical, sig] of Object.entries(signals)) {
-        const isSelected = selectedSig === sig.name;
-        const cls = isSelected ? 'sig-item selected' : 'sig-item';
-        html += `<div class="${cls}" data-sig="${hierarchical}" style="white-space: nowrap;">
-          <span title="${hierarchical}" style="display: inline-block; max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${sig.name.length > 30 ? sig.name.substring(0, 30) + '...' : sig.name}</span>
-          <span style="font-size: 10px; color: var(--muted); margin-left: 8px;">${sig.width}b</span>
-        </div>`;
-        i++;
-        if (i >= 100) break; // limit displayed signals
-      }
-      if (Object.keys(signals).length > 100) {
-        html += `<div style="color: var(--muted); font-size: 11px; padding: 4px;">+${Object.keys(signals).length - 100} more signals (click to select)</div>`;
-      }
-      sigList.innerHTML = html;
-
-      // Add click handlers
-      document.querySelectorAll('.sig-item').forEach(el => {
-        el.addEventListener('click', () => {
-          document.querySelectorAll('.sig-item').forEach(e => e.classList.remove('selected'));
-          el.classList.add('selected');
-          selectedSig = el.dataset.sig;
-          status.textContent = `Selected: ${el.dataset.sig}`;
-          render();
-        });
-      });
+    function copyFstCmd() {
+      const cmd = document.getElementById('fstCmd').textContent;
+      navigator.clipboard?.writeText(cmd);
+      statusEl.textContent = 'Copied fst2vcd command to clipboard';
     }
 
-    function render() {
-      if (!vcdData || Object.keys(vcdData.signals).length === 0) {
-        status.textContent = 'No waveform loaded';
-        return;
+    function toggleGrouping() {
+      groupingEnabled = !groupingEnabled;
+      document.getElementById('groupToggle').textContent = `Grouping: ${groupingEnabled ? 'On' : 'Off'}`;
+      renderAll();
+    }
+
+    function zoomBy(factor) {
+      pxPerUnit = Math.max(0.25, Math.min(80, pxPerUnit * factor));
+      renderAll();
+    }
+
+    function fitView() {
+      const w = Math.max(300, waveScroll.clientWidth - 40);
+      pxPerUnit = w / Math.max(1, model.maxTime);
+      renderAll();
+    }
+
+    function buildRows() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = model.signals.filter(s =>
+        !q || s.fullName.toLowerCase().includes(q) || s.group.label.toLowerCase().includes(q)
+      );
+      visibleRows = [];
+      if (!groupingEnabled) {
+        for (const s of filtered) visibleRows.push({ kind: 'sig', sig: s });
+        return filtered.length;
+      }
+      const groups = new Map();
+      for (const s of filtered) {
+        if (!groups.has(s.group.key)) groups.set(s.group.key, { meta: s.group, items: [] });
+        groups.get(s.group.key).items.push(s);
+      }
+      const sorted = [...groups.values()].sort((a, b) => a.meta.order - b.meta.order);
+      for (const g of sorted) {
+        visibleRows.push({ kind: 'group', meta: g.meta, count: g.items.length });
+        if (!collapsedGroups.has(g.meta.key)) {
+          for (const s of g.items) visibleRows.push({ kind: 'sig', sig: s });
+        }
+      }
+      return filtered.length;
+    }
+
+    function renderAll() {
+      const count = buildRows();
+      sigCountEl.textContent = `${count} / ${model.signals.length}`;
+      document.getElementById('timescaleInfo').textContent = `Timescale: ${model.timescale}`;
+      document.getElementById('zoomInfo').textContent = `Scale: ${pxPerUnit.toFixed(2)} px/${model.timescale}`;
+
+      // Sidebar
+      if (!model.signals.length) {
+        sigListEl.innerHTML = '<div class="empty">Open a VCD file or click <strong>Load AXI+TLUL Demo</strong>.</div>';
+      } else {
+        sigListEl.innerHTML = visibleRows.map(r => {
+          if (r.kind === 'group') {
+            const arrow = collapsedGroups.has(r.meta.key) ? '▸' : '▾';
+            return `<div class="group-header" data-group="${r.meta.key}">
+              <span>${arrow} ${r.meta.label}</span>
+              <span class="group-tag ${r.meta.cls}">${r.count}</span>
+            </div>`;
+          }
+          const s = r.sig;
+          const sel = selectedId === s.fullName ? ' selected' : '';
+          return `<div class="sig-row${sel}" data-sig="${s.fullName}" title="${s.fullName}">
+            <span class="sig-name">${s.name}</span>
+            <span class="sig-meta">${s.width}b</span>
+          </div>`;
+        }).join('');
+
+        sigListEl.querySelectorAll('.group-header').forEach(el => {
+          el.onclick = () => {
+            const k = el.dataset.group;
+            if (collapsedGroups.has(k)) collapsedGroups.delete(k); else collapsedGroups.add(k);
+            renderAll();
+          };
+        });
+        sigListEl.querySelectorAll('.sig-row').forEach(el => {
+          el.onclick = () => { selectedId = el.dataset.sig; renderAll(); };
+        });
       }
 
-      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      // Canvas sizing
+      const totalW = Math.max(waveScroll.clientWidth, Math.ceil(model.maxTime * pxPerUnit) + 40);
+      const totalH = Math.max(waveScroll.clientHeight, visibleRows.reduce((a, r) => a + (r.kind === 'group' ? GROUP_H : ROW_H), 0));
+      waveCanvas.width = totalW;
+      waveCanvas.height = totalH;
+      rulerCanvas.width = totalW;
+      rulerCanvas.height = 24;
 
-      const displayedSignals = Object.entries(vcdData.signals).slice(0, 80);
-      const availableHeight = canvasHeight - 80;
-      const sigHeight = Math.max(14, availableHeight / displayedSignals.length);
+      const fg = cssVar('--fg');
+      const muted = cssVar('--muted');
+      const border = cssVar('--border');
+      const ok = cssVar('--ok');
+      const err = cssVar('--err');
+      const warn = cssVar('--warn');
+      const accent = cssVar('--accent');
 
-      displayedSignals.forEach(([hierarchical, sig], idx) => {
-        const y = idx * sigHeight + 40;
-        const h = sigHeight - 4;
+      // Ruler
+      rCtx.clearRect(0, 0, totalW, 24);
+      rCtx.strokeStyle = border;
+      rCtx.fillStyle = muted;
+      rCtx.font = '10px ui-monospace, monospace';
+      const step = Math.max(1, Math.ceil(60 / pxPerUnit / 5) * 5);
+      for (let t = 0; t <= model.maxTime; t += step) {
+        const x = Math.round(t * pxPerUnit) + 10.5;
+        rCtx.beginPath(); rCtx.moveTo(x, 14); rCtx.lineTo(x, 24); rCtx.stroke();
+        rCtx.fillText(`${t}`, x + 2, 11);
+      }
 
-        // Signal name
-        ctx.fillStyle = '#666';
-        ctx.font = '10px system-ui';
-        const dispName = sig.name.length > 25 ? sig.name.substring(0, 25) + '...' : sig.name;
-        ctx.fillText(dispName, 4, y + 11);
+      // Waves
+      wCtx.clearRect(0, 0, totalW, totalH);
+      let y = 0;
+      for (const r of visibleRows) {
+        if (r.kind === 'group') {
+          wCtx.fillStyle = cssVar('--panel');
+          wCtx.fillRect(0, y, totalW, GROUP_H);
+          wCtx.strokeStyle = border;
+          wCtx.beginPath(); wCtx.moveTo(0, y + GROUP_H - 0.5); wCtx.lineTo(totalW, y + GROUP_H - 0.5); wCtx.stroke();
+          y += GROUP_H;
+          continue;
+        }
+        const s = r.sig;
+        if (selectedId === s.fullName) {
+          wCtx.fillStyle = cssVar('--sel');
+          wCtx.fillRect(0, y, totalW, ROW_H);
+        }
+        wCtx.strokeStyle = '#33415533';
+        wCtx.beginPath(); wCtx.moveTo(0, y + ROW_H - 0.5); wCtx.lineTo(totalW, y + ROW_H - 0.5); wCtx.stroke();
 
-        // Draw waveform
-        const values = sig.values || [];
-        if (values.length > 1) {
-          const waveY = y + 2;
-          const waveH = h - 4;
+        const changes = s.changes;
+        const top = y + 6, bot = y + ROW_H - 6, mid = (top + bot) / 2;
+        if (changes.length) {
+          for (let i = 0; i < changes.length; i++) {
+            const x0 = 10 + changes[i].t * pxPerUnit;
+            const x1 = 10 + (i + 1 < changes.length ? changes[i + 1].t : model.maxTime) * pxPerUnit;
+            const v = changes[i].v;
 
-          // Background bands
-          ctx.fillStyle = idx % 2 === 0 ? '#f0f0f0' : '#e0e0e0';
-          ctx.fillRect(20, waveY, canvasWidth - 40, waveH);
-
-          // Draw value transitions
-          ctx.fillStyle = var(--accent);
-          let lastX = 20;
-          let lastVal = null;
-
-          for (let i = 0; i < values.length; i++) {
-            const v = values[i];
-            const x = 20 + (v.time / (canvasWidth - 40) * (canvasWidth - 40));
-            // Simple: map value to visible
-            const isHigh = v.value && !v.value.match(/^0[xX]/) && v.value !== '0';
-            const pulseH = isHigh ? (waveH / 3) : 0;
-
-            if (lastVal !== null) {
-              ctx.fillRect(lastX, waveY + waveH - pulseH, Math.max(1, x - lastX), pulseH);
+            if (s.width === 1) {
+              const color = v === 'x' ? err : v === 'z' ? warn : ok;
+              wCtx.strokeStyle = color;
+              wCtx.lineWidth = 1.8;
+              if (v === 'x' || v === 'z') {
+                wCtx.fillStyle = v === 'x' ? '#ef444428' : '#f59e0b28';
+                wCtx.fillRect(x0, top, Math.max(1, x1 - x0), bot - top);
+                wCtx.beginPath(); wCtx.moveTo(x0, mid); wCtx.lineTo(x1, mid); wCtx.stroke();
+              } else {
+                const yy = v === '1' ? top : bot;
+                wCtx.beginPath(); wCtx.moveTo(x0, yy); wCtx.lineTo(x1, yy); wCtx.stroke();
+                if (i + 1 < changes.length) {
+                  const nextY = changes[i + 1].v === '1' ? top : bot;
+                  wCtx.beginPath(); wCtx.moveTo(x1, yy); wCtx.lineTo(x1, nextY); wCtx.stroke();
+                }
+              }
+            } else {
+              const isX = v.includes('x'), isZ = v.includes('z');
+              wCtx.fillStyle = isX ? '#ef444428' : isZ ? '#f59e0b28' : '#38bdf81c';
+              wCtx.strokeStyle = isX ? err : isZ ? warn : accent;
+              wCtx.lineWidth = 1.2;
+              const bw = Math.max(2, x1 - x0);
+              wCtx.fillRect(x0, top, bw, bot - top);
+              wCtx.strokeRect(x0, top, bw, bot - top);
+              if (bw > 28) {
+                wCtx.fillStyle = fg;
+                wCtx.font = '10px ui-monospace, monospace';
+                wCtx.fillText(formatBusValue(v), x0 + 4, mid + 3.5, bw - 8);
+              }
             }
-            lastVal = isHigh;
-            lastX = x;
           }
         }
+        y += ROW_H;
+      }
 
-        // Highlight selected
-        if (selectedSig === sig.name) {
-          ctx.fillStyle = 'rgba(0, 102, 204, 0.2)';
-          ctx.fillRect(0, y, canvasWidth, h);
-        }
-      });
-
-      // UI updates
-      sigCount.textContent = `${Object.keys(vcdData.signals).length} signals`;
-      zoomVal.textContent = `zoom: ${zoom.toFixed(1)}x`;
+      if (cursorTime !== null) {
+        const cx = 10 + cursorTime * pxPerUnit;
+        wCtx.strokeStyle = accent;
+        wCtx.lineWidth = 1;
+        wCtx.beginPath(); wCtx.moveTo(cx, 0); wCtx.lineTo(cx, totalH); wCtx.stroke();
+      }
     }
 
-    function clearCanvas() {
-      vcdData = null;
-      signals = [];
-      selectedSig = null;
-      status.textContent = 'No waveform loaded';
-      sigList.innerHTML = '';
-      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-      sigCount.textContent = '0 signals';
-      zoomVal.textContent = 'zoom: 1x';
-    }
+    waveScroll.addEventListener('scroll', () => {
+      rulerCanvas.style.transform = `translateX(${-waveScroll.scrollLeft}px)`;
+    });
 
-    function resetView() {
-      zoom = 1;
-      selectedSig = null;
-      render();
-      status.textContent = 'View reset';
-    }
-
-    // Click on canvas to select signal near click position
     waveCanvas.addEventListener('click', (e) => {
       const rect = waveCanvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-
-      // Find signal under click
-      displayedSignals = Object.entries(vcdData.signals).slice(0, 80);
-      displayedSignals.forEach(([hierarchical, sig], idx) => {
-        const sigY = idx * ((canvasHeight - 80) / displayedSignals.length) + 40;
-        const h = (canvasHeight - 80) / displayedSignals.length - 4;
-        if (y >= sigY && y <= sigY + h && x > 4 && x < canvasWidth - 4) {
-          selectedSig = sig.name;
-          renderSignalList();
-          status.textContent = `Selected: ${sig.name}`;
-        }
-      });
+      cursorTime = Math.max(0, Math.round((x - 10) / pxPerUnit));
+      document.getElementById('cursorInfo').textContent = `Cursor: ${cursorTime} ${model.timescale}`;
+      renderAll();
     });
+
+    function loadDemo() {
+      const sample = [
+        '$timescale 1ns $end',
+        '$scope module top $end',
+        '$var wire 1 ! clk $end',
+        '$var wire 1 " rst_n $end',
+        '$var wire 32 # AWADDR $end',
+        '$var wire 1 $ AWVALID $end',
+        '$var wire 1 % AWREADY $end',
+        '$var wire 32 & WDATA $end',
+        '$var wire 1 \' a_valid $end',
+        '$var wire 1 ( d_valid $end',
+        '$upscope $end',
+        '$enddefinitions $end',
+        '#0', '0!', '0"', 'bx #', '0$', '0%', 'b0 &', '0\'', '0(',
+        '#5', '1!',
+        '#10', '0!', '1"',
+        '#15', '1!', '1$', 'b00010000 #',
+        '#20', '0!',
+        '#25', '1!', '1%', 'b10101010 &', '1\'',
+        '#30', '0!',
+        '#35', '1!', '0$', '0%', '0\'', '1(',
+        '#40', '0!',
+        '#45', '1!', '0(',
+        '#50', '0!'
+      ].join('\n');
+      model = parseVcd(sample);
+      statusEl.textContent = 'Loaded built-in AXI + TileLink-UL demo waveform';
+      fitView();
+    }
+
+    window.addEventListener('resize', renderAll);
+    renderAll();
   </script>
 </body>
 </html>
