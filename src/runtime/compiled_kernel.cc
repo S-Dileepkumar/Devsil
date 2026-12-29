@@ -22,6 +22,7 @@ namespace runtime {
 
 namespace {
 
+#ifdef DEV_SIL_BACKEND_REAL
 std::string format_wave_val(uint64_t val, int width) {
     if (width <= 1) {
         return (val & 1ULL) ? "1" : "0";
@@ -66,6 +67,7 @@ bool link_shared_kernel(const std::string& cc,
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
            std::filesystem::exists(out_so);
 }
+#endif
 
 }  // namespace
 

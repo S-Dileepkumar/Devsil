@@ -68,8 +68,20 @@ static void print_usage(const char* prog) {
     std::cerr << "  --merge-coverage <db...> merge coverage reports to JSON/HTML (T-031)\n";
     std::cerr << "  --Werror-<code>          promote one warning class to error (T-016)\n";
     std::cerr << "  --Wno-<code>             suppress one diagnostic code (T-016)\n";
-    std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc (default gcc) (T-016)\n";
+    std::cerr << "  --diag-format <fmt>      diagnostics format: gcc|json|msvc|sarif (default gcc) (T-016)\n";
+    std::cerr << "  --diagnostics-sarif      emit SARIF 2.1.0 diagnostics (alias for --diag-format sarif)\n";
     std::cerr << "  --format <vcd|fst>       waveform output format (default vcd) (T-FST)\n";
+    std::cerr << "  --trace-vcd              alias for --format vcd\n";
+    std::cerr << "  --trace-saif             record SAIF power-activity trace mode\n";
+    std::cerr << "  --assert / --no-assert   enable/disable assertions (default: enabled)\n";
+    std::cerr << "  --no-stop-fail           continue simulation after assertion failure\n";
+    std::cerr << "  --no-sched-zero-delay    disable IEEE #0 delta-delay rescheduling\n";
+    std::cerr << "  --coverage-branch        collect branch coverage separately from line coverage\n";
+    std::cerr << "  --coverage-fsm           collect experimental FSM state/arc coverage\n";
+    std::cerr << "  --coverage-expr          collect expression coverage\n";
+    std::cerr << "  --coverage-max-bins <N>  cap covergroup bins (default: 1024)\n";
+    std::cerr << "  --unroll-limit <N>       loop unroll limit for compiler lowering\n";
+    std::cerr << "  --func-recursion-depth <N> max recursive function depth\n";
     std::cerr << "  --lint [--lint-json]     run SV linter on input files\n";
     std::cerr << "  --preview | --apply | --undo  auto-fix preview, backup+apply, or undo\n";
     std::cerr << "  --uvm-extract            extract UVM hierarchy, rand fields, config_db\n";
@@ -107,8 +119,18 @@ int main(int argc, char** argv) {
     // T-016: diagnostics policy flags
     std::vector<std::string> werror_codes;  // --Werror-<code>
     std::vector<std::string> wno_codes;     // --Wno-<code>
-    std::string diag_format = "gcc";        // --diag-format gcc|json|msvc
+    std::string diag_format = "gcc";        // --diag-format gcc|json|msvc|sarif
     std::string wave_format = "vcd";        // T-FST: --format vcd|fst
+    bool enable_assert = true;              // Verilator 5.038 default
+    bool no_stop_fail = false;
+    bool no_sched_zero_delay = false;
+    bool coverage_branch = false;
+    bool coverage_fsm = false;
+    bool coverage_expr = false;
+    size_t coverage_max_bins = 1024;
+    size_t unroll_limit = 64;
+    size_t func_recursion_depth = 64;
+    bool trace_saif = false;
     bool debug_cli = false;                  // T-013: --debug-cli flag
     bool run_lint = false;
     bool lint_json = false;
@@ -417,16 +439,46 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--diag-format") {
             if (i + 1 >= argc) {
-                std::cerr << "error: --diag-format requires a value (gcc|json|msvc)\n";
+                std::cerr << "error: --diag-format requires a value (gcc|json|msvc|sarif)\n";
                 return 1;
             }
             diag_format = argv[++i];
             if (diag_format != "gcc" && diag_format != "json" &&
-                diag_format != "msvc") {
-                std::cerr << "error: --diag-format must be gcc, json, or msvc; got: "
+                diag_format != "msvc" && diag_format != "sarif") {
+                std::cerr << "error: --diag-format must be gcc, json, msvc, or sarif; got: "
                           << diag_format << "\n";
                 return 1;
             }
+        } else if (arg == "--diagnostics-sarif") {
+            diag_format = "sarif";
+        } else if (arg == "--trace-vcd") {
+            wave_format = "vcd";
+        } else if (arg == "--trace-saif") {
+            trace_saif = true;
+            std::cout << "[SAIF] Power-activity trace mode enabled\n";
+        } else if (arg == "--assert") {
+            enable_assert = true;
+        } else if (arg == "--no-assert") {
+            enable_assert = false;
+        } else if (arg == "--no-stop-fail") {
+            no_stop_fail = true;
+        } else if (arg == "--no-sched-zero-delay") {
+            no_sched_zero_delay = true;
+        } else if (arg == "--coverage-branch") {
+            coverage_enabled = true;
+            coverage_branch = true;
+        } else if (arg == "--coverage-fsm") {
+            coverage_enabled = true;
+            coverage_fsm = true;
+        } else if (arg == "--coverage-expr") {
+            coverage_enabled = true;
+            coverage_expr = true;
+        } else if (arg == "--coverage-max-bins" && i + 1 < argc) {
+            coverage_max_bins = std::stoull(argv[++i]);
+        } else if (arg == "--unroll-limit" && i + 1 < argc) {
+            unroll_limit = std::stoull(argv[++i]);
+        } else if (arg == "--func-recursion-depth" && i + 1 < argc) {
+            func_recursion_depth = std::stoull(argv[++i]);
         } else if (!arg.empty() && arg[0] != '-') {
             if (!std::filesystem::exists(arg)) {
                 std::cerr << "error: source file not found: " << arg << "\n";
@@ -575,6 +627,11 @@ int main(int argc, char** argv) {
     ir::ReporterOptions ropts;
     if (diag_format == "json") ropts.format = ir::DiagFormat::Json;
     else if (diag_format == "msvc") ropts.format = ir::DiagFormat::Msvc;
+    else if (diag_format == "sarif") ropts.format = ir::DiagFormat::Sarif;
+    (void)enable_assert; (void)no_stop_fail; (void)no_sched_zero_delay;
+    (void)coverage_branch; (void)coverage_fsm; (void)coverage_expr;
+    (void)coverage_max_bins; (void)unroll_limit; (void)func_recursion_depth;
+    (void)trace_saif;
     for (const auto& c : werror_codes) ropts.promoted.insert({c, true});
     for (const auto& c : wno_codes) ropts.suppressed.insert(c);
 

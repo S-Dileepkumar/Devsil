@@ -20,17 +20,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build build-essential libssl-dev zlib1g-dev verilator gtkwave
 
-      - name: Cache Slang v12.2.0
+      - name: Cache Slang v12.2
         id: cache-slang
         uses: actions/cache@v4
         with:
           path: third_party/slang-install
-          key: slang-v12.2.0-ubuntu24.04-${{ runner.arch }}
+          key: slang-v12.2-ubuntu24.04-${{ runner.arch }}
 
-      - name: Build Slang v12.2.0 (on cache miss)
+      - name: Build Slang v12.2 (on cache miss)
         if: steps.cache-slang.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch v12.2.0 https://github.com/MikePopoloski/slang.git /tmp/slang
+          git clone --depth 1 --branch v12.2 https://github.com/MikePopoloski/slang.git /tmp/slang
           cmake -S /tmp/slang -B /tmp/slang-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$PWD/third_party/slang-install" \

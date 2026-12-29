@@ -133,6 +133,32 @@ LintReport lint_file(const std::string& sv_path) {
             add_diag(report, "SV2002", LintSeverity::Info, RiskLevel::Level1Safe,
                      1, "Consider adding `default_nettype none to catch implicit wires");
         }
+        // Verilator 5.x-aligned checks (5.022–5.042)
+        if ((line.find("if (") != std::string::npos || line.find("if(") != std::string::npos) &&
+            line.find(" = ") != std::string::npos &&
+            line.find(" == ") == std::string::npos &&
+            line.find(" != ") == std::string::npos &&
+            line.find(" <= ") == std::string::npos &&
+            line.find(" >= ") == std::string::npos) {
+            add_diag(report, "SV8001", LintSeverity::Warning, RiskLevel::Level2Medium,
+                     ln, "ASSIGNEQEXPR: assignment '=' inside condition expression; did you mean '=='?");
+        }
+        if (line.find("specify") != std::string::npos && line.find("endspecify") == std::string::npos) {
+            add_diag(report, "SV8002", LintSeverity::Warning, RiskLevel::Level2Medium,
+                     ln, "SPECIFYIGN: timing specify block ignored during RTL simulation");
+        }
+        if (line.find("{0{") != std::string::npos) {
+            add_diag(report, "SV8003", LintSeverity::Warning, RiskLevel::Level2Medium,
+                     ln, "ZEROREPL: zero replication count in concatenation");
+        }
+        if (line.find("always @* ;") != std::string::npos || line.find("always @(*);") != std::string::npos) {
+            add_diag(report, "SV8004", LintSeverity::Warning, RiskLevel::Level1Safe,
+                     ln, "ALWNEVER: empty always @* block will never execute");
+        }
+        if (line.find("covergroup ") != std::string::npos) {
+            add_diag(report, "SV8005", LintSeverity::Info, RiskLevel::Level1Safe,
+                     ln, "COVERIGN: covergroup detected (use --coverage-max-bins / runtime registry)");
+        }
         if (in_always_ff && line.find("end") != std::string::npos) in_always_ff = false;
         if (in_always_comb && line.find("end") != std::string::npos) in_always_comb = false;
     }

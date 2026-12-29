@@ -60,23 +60,35 @@ std::string msvc_line(const Diagnostic& d, Diagnostic::Severity eff) {
     return oss.str();
 }
 
+std::string sarif_level(Diagnostic::Severity s) {
+    switch (s) {
+        case Diagnostic::Severity::Fatal:
+        case Diagnostic::Severity::Error:   return "error";
+        case Diagnostic::Severity::Warning: return "warning";
+        case Diagnostic::Severity::Info:    return "note";
+    }
+    return "note";
+}
+
+std::string json_escape(const std::string& s) {
+    std::string r;
+    r.reserve(s.size());
+    for (char c : s) {
+        if (c == '"' || c == '\\') r += '\\';
+        r += c;
+    }
+    return r;
+}
+
 std::string json_line(const Diagnostic& d, Diagnostic::Severity eff) {
     std::ostringstream oss;
-    auto esc = [](const std::string& s) {
-        std::string r;
-        for (char c : s) {
-            if (c == '"' || c == '\\') r += '\\';
-            r += c;
-        }
-        return r;
-    };
     oss << "    {\"severity\": \"" << severity_word(eff)
-        << "\", \"code\": \"" << esc(d.code)
-        << "\", \"file\": \"" << esc(d.loc.file)
+        << "\", \"code\": \"" << json_escape(d.code)
+        << "\", \"file\": \"" << json_escape(d.loc.file)
         << "\", \"line\": " << d.loc.line
         << ", \"col\": " << d.loc.col
-        << ", \"message\": \"" << esc(d.message) << "\"";
-    if (!d.fix_hint.empty()) oss << ", \"fix_hint\": \"" << esc(d.fix_hint) << "\"";
+        << ", \"message\": \"" << json_escape(d.message) << "\"";
+    if (!d.fix_hint.empty()) oss << ", \"fix_hint\": \"" << json_escape(d.fix_hint) << "\"";
     if (d.ieee_clause != 0) oss << ", \"ieee_clause\": " << d.ieee_clause;
     oss << "}";
     return oss.str();
@@ -98,7 +110,26 @@ DiagExitCode report_diagnostics(const std::vector<Diagnostic>& diags,
                          return is_worse(a->severity, b->severity);
                      });
 
-    if (opts.format == DiagFormat::Json && !ordered.empty()) {
+    if (opts.format == DiagFormat::Sarif) {
+        out << "{\n  \"version\": \"2.1.0\",\n"
+            << "  \"runs\": [{\n"
+            << "    \"tool\": { \"driver\": { \"name\": \"DevSil\" } },\n"
+            << "    \"results\": [\n";
+        for (size_t i = 0; i < ordered.size(); ++i) {
+            const auto& d = *ordered[i];
+            const auto eff = effective_severity(d, opts);
+            out << "      {\"ruleId\": \"" << json_escape(d.code)
+                << "\", \"level\": \"" << sarif_level(eff)
+                << "\", \"message\": {\"text\": \"" << json_escape(d.message) << "\"}"
+                << ", \"locations\": [{\"physicalLocation\": {\"artifactLocation\": {\"uri\": \""
+                << json_escape(d.loc.file) << "\"}, \"region\": {\"startLine\": "
+                << (d.loc.line > 0 ? d.loc.line : 1)
+                << ", \"startColumn\": " << (d.loc.col > 0 ? d.loc.col : 1) << "}}}]}";
+            if (i + 1 < ordered.size()) out << ',';
+            out << '\n';
+        }
+        out << "    ]\n  }]\n}\n";
+    } else if (opts.format == DiagFormat::Json && !ordered.empty()) {
         out << "{\n  \"diagnostics\": [\n";
         for (size_t i = 0; i < ordered.size(); ++i) {
             out << json_line(*ordered[i],

@@ -46,7 +46,7 @@ enum class DiagExitCode : int {
 };
 
 // Output formats for the final reporter.
-enum class DiagFormat { Gcc, Json, Msvc };
+enum class DiagFormat { Gcc, Json, Msvc, Sarif };
 
 class DiagnosticSink {
 public:
