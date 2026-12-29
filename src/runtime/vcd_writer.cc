@@ -13,6 +13,10 @@ class VcdWriter : public IWaveformWriter {
 public:
     bool open(const std::string& filepath) override {
         file_.open(filepath);
+        has_timestamp_ = false;
+        last_timestamp_ns_ = 0;
+        total_events_ = 0;
+        xz_events_ = 0;
         return file_.is_open();
     }
 
@@ -21,7 +25,10 @@ public:
         file_ << "   " << __DATE__ << " " << __TIME__ << "\n";
         file_ << "$end\n";
         file_ << "$version\n";
-        file_ << "DevSil VCD Writer (MVP)\n";
+        file_ << "DevSil VCD Writer (v0.2.0 — IEEE 1364, timestamp-deduped, 4-state)\n";
+        file_ << "$end\n";
+        file_ << "$comment\n";
+        file_ << "   signals=" << signal_declarations.size() << " format=vcd\n";
         file_ << "$end\n";
         file_ << "$timescale 1ns\n";
         file_ << "$end\n";
@@ -41,11 +48,18 @@ public:
     }
 
     void write_events(const std::vector<WaveformEvent>& events) override {
-        // IEEE 1364 VCD: `#<time>` line precedes value-change lines.
-        // shortcut: one # line per event (no dedup of same-timestamp batches),
-        // dedup when the engine emits timestamp-ordered batches at scale.
+        // IEEE 1364 VCD: deduplicate consecutive identical `#<time>` headers
+        // for cleaner, smaller traces for both GTKWave and AI log parsers.
         for (const auto& ev : events) {
-            file_ << '#' << ev.timestamp_ns << '\n';
+            if (!has_timestamp_ || ev.timestamp_ns != last_timestamp_ns_) {
+                file_ << '#' << ev.timestamp_ns << '\n';
+                last_timestamp_ns_ = ev.timestamp_ns;
+                has_timestamp_ = true;
+            }
+            ++total_events_;
+            if (ev.value.find_first_of("xXzZ") != std::string::npos) {
+                ++xz_events_;
+            }
             if (ev.value.size() == 1 &&
                 (ev.value[0] == '0' || ev.value[0] == '1' ||
                  ev.value[0] == 'x' || ev.value[0] == 'z' ||
@@ -61,12 +75,21 @@ public:
 
     bool close() override {
         file_ << "$dumpoff\n";
+        file_ << "$comment\n";
+        file_ << "   devsil_summary events=" << total_events_
+              << " xz_events=" << xz_events_
+              << " final_time_ns=" << last_timestamp_ns_ << "\n";
+        file_ << "$end\n";
         file_.close();
         return true;
     }
 
 private:
     std::ofstream file_;
+    bool has_timestamp_ = false;
+    uint64_t last_timestamp_ns_ = 0;
+    uint64_t total_events_ = 0;
+    uint64_t xz_events_ = 0;
 };
 
 std::unique_ptr<IWaveformWriter> create_vcd_writer() {

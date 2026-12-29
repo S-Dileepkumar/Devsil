@@ -1,8 +1,11 @@
 // Clean-room IEEE 1800.2-2017 UVM base package for DevSil Slang elaboration
+`ifndef DEVSIL_UVM_PKG_SV
+`define DEVSIL_UVM_PKG_SV
 package uvm_pkg;
 
     typedef enum { UVM_PASSIVE = 0, UVM_ACTIVE = 1 } uvm_active_passive_enum;
     typedef enum { UVM_NONE = 0, UVM_LOW = 100, UVM_MEDIUM = 200, UVM_HIGH = 300, UVM_FULL = 400 } uvm_verbosity;
+    typedef enum { UVM_INFO = 0, UVM_WARNING = 1, UVM_ERROR = 2, UVM_FATAL = 3 } uvm_severity;
     typedef enum { UVM_BIN = 0, UVM_DEC = 1, UVM_UNSIGNED = 2, UVM_UNFORMAT2 = 3, UVM_UNFORMAT4 = 4, UVM_OCT = 5, UVM_HEX = 6, UVM_STRING = 7, UVM_NORADIX = 8 } uvm_radix_enum;
     typedef enum { UVM_SEQ_ARB_FIFO = 0, UVM_SEQ_ARB_WEIGHTED = 1, UVM_SEQ_ARB_RANDOM = 2, UVM_SEQ_ARB_STRICT_FIFO = 3, UVM_SEQ_ARB_STRICT_RANDOM = 4, UVM_SEQ_ARB_USER = 5 } uvm_sequencer_arb_mode;
 
@@ -77,6 +80,11 @@ package uvm_pkg;
             super.new(name);
             this.parent = parent;
         endfunction
+        virtual function string get_full_name();
+            if (parent == null || parent.get_name() == "uvm_top")
+                return name;
+            return {parent.get_full_name(), ".", name};
+        endfunction
         virtual function void build_phase(uvm_phase phase);
         endfunction
         virtual function void connect_phase(uvm_phase phase);
@@ -87,7 +95,25 @@ package uvm_pkg;
         endfunction
         virtual task run_phase(uvm_phase phase);
         endtask
+        virtual function void extract_phase(uvm_phase phase);
+        endfunction
+        virtual function void check_phase(uvm_phase phase);
+        endfunction
         virtual function void report_phase(uvm_phase phase);
+        endfunction
+        virtual function void final_phase(uvm_phase phase);
+        endfunction
+        virtual function void uvm_report_info(string id, string message, int verbosity = UVM_MEDIUM, string filename = "", int line = 0);
+            $display("[%0t] [UVM_INFO] %s (%s): %s", $time, get_full_name(), id, message);
+        endfunction
+        virtual function void uvm_report_warning(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+            $display("[%0t] [UVM_WARNING] %s (%s): %s", $time, get_full_name(), id, message);
+        endfunction
+        virtual function void uvm_report_error(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+            $error("[%0t] [UVM_ERROR] %s (%s): %s", $time, get_full_name(), id, message);
+        endfunction
+        virtual function void uvm_report_fatal(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+            $fatal(1, "[%0t] [UVM_FATAL] %s (%s): %s", $time, get_full_name(), id, message);
         endfunction
     endclass
 
@@ -114,12 +140,20 @@ package uvm_pkg;
     endclass
 
     class uvm_sequence_base extends uvm_object;
+        uvm_component m_sequencer;
         function new(string name = "uvm_sequence_base");
             super.new(name);
+        endfunction
+        virtual function uvm_component get_sequencer();
+            return m_sequencer;
+        endfunction
+        virtual function void m_set_p_sequencer();
         endfunction
         virtual task body();
         endtask
         virtual task start(uvm_component sequencer);
+            m_sequencer = sequencer;
+            m_set_p_sequencer();
             body();
         endtask
         virtual task start_item(uvm_sequence_item item);
@@ -167,6 +201,9 @@ package uvm_pkg;
         task get_next_item(output REQ t);
             t = null;
         endtask
+        task try_next_item(output REQ t);
+            t = null;
+        endtask
         function void item_done(RSP item = null);
         endfunction
     endclass
@@ -198,7 +235,21 @@ package uvm_pkg;
         task get(output T t);
             t = null;
         endtask
+        function bit try_get(output T t);
+            t = null;
+            return 1'b0;
+        endfunction
         function void write(T t);
+        endfunction
+    endclass
+
+    class uvm_subscriber #(type T = uvm_object) extends uvm_component;
+        uvm_analysis_imp #(T, uvm_subscriber #(T)) analysis_export;
+        function new(string name = "", uvm_component parent = null);
+            super.new(name, parent);
+            analysis_export = new("analysis_export", this);
+        endfunction
+        virtual function void write(T t);
         endfunction
     endclass
 
@@ -263,16 +314,49 @@ package uvm_pkg;
     endclass
 
     class uvm_root extends uvm_component;
+        static uvm_root m_inst;
         function new(string name = "uvm_top", uvm_component parent = null);
             super.new(name, parent);
+        endfunction
+        static function uvm_root get();
+            if (m_inst == null) m_inst = new("uvm_top");
+            return m_inst;
         endfunction
         virtual function void print_topology();
         endfunction
     endclass
 
-    uvm_root uvm_top = new("uvm_top");
+    uvm_root uvm_top = uvm_root::get();
+
+    function void uvm_report_info(string id, string message, int verbosity = UVM_MEDIUM, string filename = "", int line = 0);
+        $display("[%0t] [UVM_INFO] %s: %s", $time, id, message);
+    endfunction
+    function void uvm_report_warning(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+        $display("[%0t] [UVM_WARNING] %s: %s", $time, id, message);
+    endfunction
+    function void uvm_report_error(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+        $error("[%0t] [UVM_ERROR] %s: %s", $time, id, message);
+    endfunction
+    function void uvm_report_fatal(string id, string message, int verbosity = UVM_NONE, string filename = "", int line = 0);
+        $fatal(1, "[%0t] [UVM_FATAL] %s: %s", $time, id, message);
+    endfunction
+
+    class uvm_report_server extends uvm_object;
+        static uvm_report_server m_server;
+        function new(string name = "uvm_report_server");
+            super.new(name);
+        endfunction
+        static function uvm_report_server get_server();
+            if (m_server == null) m_server = new("uvm_report_server");
+            return m_server;
+        endfunction
+        virtual function int get_severity_count(int severity);
+            return 0;
+        endfunction
+    endclass
 
     function void run_test(string test_name = "");
     endfunction
 
 endpackage
+`endif
