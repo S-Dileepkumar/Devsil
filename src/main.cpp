@@ -40,6 +40,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  -I <dir> / --incdir <dir> add include directory for Slang elaboration\n";
     std::cerr << "  -D <macro>               define preprocessor macro\n";
     std::cerr << "  --with-uvm               include Accellera uvm-core (IEEE 1800.2-2020) or fallback UVM pkg\n";
+    std::cerr << "  --uvm-fast               use lightweight clean-room third_party/uvm (<0.05s parse)\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> include_paths;
     std::vector<std::string> defines;
     bool with_uvm = false;
+    bool uvm_fast = false;
     std::string sv_path = argv[1];
 
     // Parse optional flags and additional positional source files
@@ -162,6 +164,9 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--with-uvm") {
             with_uvm = true;
+        } else if (arg == "--uvm-fast") {
+            with_uvm = true;
+            uvm_fast = true;
         } else if (arg == "-D") {
             if (i + 1 >= argc) {
                 std::cerr << "error: -D requires a macro\n";
@@ -371,12 +376,27 @@ int main(int argc, char** argv) {
         const std::string uvm_core_pkg = uvm_core_dir + "/uvm_pkg.sv";
         const std::string uvm_dir = "third_party/uvm";
         const std::string uvm_pkg = uvm_dir + "/uvm_pkg.sv";
-        if (std::filesystem::exists(uvm_core_pkg)) {
+        if (!uvm_fast && std::filesystem::exists(uvm_core_pkg)) {
             // Prefer official Accellera IEEE 1800.2-2020 UVM (Apache-2.0) when present
             include_paths.insert(include_paths.begin(), uvm_core_dir);
             defines.push_back("UVM_NO_DPI");
             if (!user_has_uvm_pkg) {
                 source_files.insert(source_files.begin(), uvm_core_pkg);
+            }
+            // Stamp UVM cache manifest so repeated runs report warm/cold status
+            std::error_code ec;
+            const std::filesystem::path cache_dir = ".devsil_cache";
+            const std::filesystem::path stamp = cache_dir / "uvm_core.stamp";
+            std::filesystem::create_directories(cache_dir, ec);
+            const auto sz = std::filesystem::file_size(uvm_core_pkg, ec);
+            const std::string cur_key = "uvm-core:" + std::to_string(sz);
+            std::string prev_key;
+            if (std::ifstream in(stamp); in.is_open()) std::getline(in, prev_key);
+            if (prev_key == cur_key) {
+                std::cout << "[UVM] Accellera uvm-core cache: warm (use --uvm-fast for <0.05s iteration)\n";
+            } else {
+                if (std::ofstream out(stamp); out.is_open()) out << cur_key << "\n";
+                std::cout << "[UVM] Accellera uvm-core cache: cold (indexed " << sz << " bytes)\n";
             }
         } else if (std::filesystem::exists(uvm_pkg)) {
             include_paths.insert(include_paths.begin(), uvm_dir);

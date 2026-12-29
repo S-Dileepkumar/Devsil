@@ -223,6 +223,7 @@ private:
             mod.lang = detectLang(def);  // T-010: stamp defining language
             extractParameters(def, mod);
             extractPorts(inst, mod);
+            extractSignals(inst.body, mod);
             extractInstances(inst.body, mod);
             extractBlocks(inst.body, mod, analyzedScope);
             done[name] = true;
@@ -275,6 +276,47 @@ private:
             pdef.name = std::string(pd.name);
             mod.parameters.push_back(std::move(pdef));
         }
+    }
+
+    // Extract module-internal VariableSymbol / NetSymbol declarations into mod.signals
+    // so both LLVM backends and the native engine resolve internal regs/wires.
+    void extractSignals(const slang::ast::InstanceBodySymbol& body,
+                        ir::IRModule& mod) {
+        std::unordered_set<std::string> seen;
+        for (const auto& p : mod.ports) seen.insert(p.name);
+        for (const auto& s : mod.signals) seen.insert(s.name);
+
+        visitScopeSymbols(body, [&](const slang::ast::Symbol& sym) {
+            if (sym.name.empty()) return;
+            std::string sig_name(sym.name);
+            if (seen.count(sig_name)) return;
+
+            int width = 0;
+            bool is_reg = false;
+            if (sym.kind == slang::ast::SymbolKind::Variable) {
+                const auto& var = sym.as<slang::ast::VariableSymbol>();
+                const auto& ty = var.getType();
+                if (!ty.isIntegral()) return;
+                width = static_cast<int>(ty.getBitWidth());
+                is_reg = true;
+            } else if (sym.kind == slang::ast::SymbolKind::Net) {
+                const auto& net = sym.as<slang::ast::NetSymbol>();
+                const auto& ty = net.getType();
+                if (!ty.isIntegral()) return;
+                width = static_cast<int>(ty.getBitWidth());
+            } else {
+                return;
+            }
+
+            if (width <= 0) return;
+            ir::SignalDef s;
+            s.name = sig_name;
+            s.type = ir::DataType::Logic;
+            s.width = width;
+            (void)is_reg;
+            seen.insert(sig_name);
+            mod.signals.push_back(std::move(s));
+        });
     }
 
     // Port list from the instance body; expands MultiPortSymbol.
