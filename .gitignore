@@ -45,6 +45,7 @@ third_party/slang-install/
 third_party/slang-lang-WRONG-not-sv-compiler/
 third_party/slang-master/
 third_party/stale-slang-lang-build/
+third_party/uvm-core/
 third_party/*.tar.gz
 third_party/*.zip
 

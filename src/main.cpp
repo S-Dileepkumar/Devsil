@@ -39,7 +39,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  -f <filelist.f>          read sources, +incdir+, +define+ from EDA filelist\n";
     std::cerr << "  -I <dir> / --incdir <dir> add include directory for Slang elaboration\n";
     std::cerr << "  -D <macro>               define preprocessor macro\n";
-    std::cerr << "  --with-uvm               include built-in Apache-2.0 UVM core package\n";
+    std::cerr << "  --with-uvm               include Accellera uvm-core (IEEE 1800.2-2020) or fallback UVM pkg\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -348,11 +348,41 @@ int main(int argc, char** argv) {
     }
 
     if (with_uvm) {
+        // Avoid duplicating uvm_pkg.sv if the user's sources already include or pass it.
+        bool user_has_uvm_pkg = false;
+        for (const auto& src : source_files) {
+            if (std::filesystem::path(src).filename() == "uvm_pkg.sv") {
+                user_has_uvm_pkg = true;
+                break;
+            }
+            std::ifstream f(src);
+            std::string line;
+            while (std::getline(f, line)) {
+                if (line.find("`include") != std::string::npos &&
+                    line.find("uvm_pkg.sv") != std::string::npos) {
+                    user_has_uvm_pkg = true;
+                    break;
+                }
+            }
+            if (user_has_uvm_pkg) break;
+        }
+
+        const std::string uvm_core_dir = "third_party/uvm-core/src";
+        const std::string uvm_core_pkg = uvm_core_dir + "/uvm_pkg.sv";
         const std::string uvm_dir = "third_party/uvm";
         const std::string uvm_pkg = uvm_dir + "/uvm_pkg.sv";
-        if (std::filesystem::exists(uvm_pkg)) {
+        if (std::filesystem::exists(uvm_core_pkg)) {
+            // Prefer official Accellera IEEE 1800.2-2020 UVM (Apache-2.0) when present
+            include_paths.insert(include_paths.begin(), uvm_core_dir);
+            defines.push_back("UVM_NO_DPI");
+            if (!user_has_uvm_pkg) {
+                source_files.insert(source_files.begin(), uvm_core_pkg);
+            }
+        } else if (std::filesystem::exists(uvm_pkg)) {
             include_paths.insert(include_paths.begin(), uvm_dir);
-            source_files.insert(source_files.begin(), uvm_pkg);
+            if (!user_has_uvm_pkg) {
+                source_files.insert(source_files.begin(), uvm_pkg);
+            }
         }
     }
 
