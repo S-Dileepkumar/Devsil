@@ -628,9 +628,8 @@ int main(int argc, char** argv) {
     if (diag_format == "json") ropts.format = ir::DiagFormat::Json;
     else if (diag_format == "msvc") ropts.format = ir::DiagFormat::Msvc;
     else if (diag_format == "sarif") ropts.format = ir::DiagFormat::Sarif;
-    (void)enable_assert; (void)no_stop_fail; (void)no_sched_zero_delay;
-    (void)coverage_branch; (void)coverage_fsm; (void)coverage_expr;
-    (void)coverage_max_bins; (void)unroll_limit; (void)func_recursion_depth;
+    (void)coverage_fsm; (void)coverage_expr;
+    (void)coverage_max_bins; (void)func_recursion_depth;
     (void)trace_saif;
     for (const auto& c : werror_codes) ropts.promoted.insert({c, true});
     for (const auto& c : wno_codes) ropts.suppressed.insert(c);
@@ -870,6 +869,11 @@ int main(int argc, char** argv) {
     config.max_memory_mib = max_memory_mib;
     config.enable_4state = enable_4state;
     config.num_threads = num_threads;
+    config.enable_assert = enable_assert;
+    config.no_stop_fail = no_stop_fail;
+    config.coverage_branch = coverage_branch;
+    config.no_sched_zero_delay = no_sched_zero_delay;
+    config.unroll_limit = unroll_limit;
     // T-013: debug CLI
     config.debug_cli = debug_cli;
 

@@ -107,3 +107,60 @@ TEST(DpiSvaRuntimeTest, ObservedRegionAssertFailAndPass) {
         EXPECT_TRUE(res.diagnostics.empty());
     }
 }
+
+TEST(DpiSvaRuntimeTest, NoAssertAndNoStopFailAndBranchCoverage) {
+    // --no-assert skips Observed-region assertion failure completely
+    {
+        auto unit = make_unit_with_stmt(make_assert_stmt("chk_disabled", 0));
+        auto sim = runtime::create_native_simulator();
+        sim->initialize(unit, "sva_top");
+
+        runtime::SimConfig cfg;
+        cfg.top_module = "sva_top";
+        cfg.sim_duration_ns = 10;
+        cfg.enable_assert = false;
+        auto res = sim->run(cfg);
+
+        EXPECT_EQ(res.status, runtime::SimResult::Status::Pass);
+        EXPECT_TRUE(res.diagnostics.empty());
+    }
+
+    // --no-stop-fail downgrades DSV-5001 to Warning and keeps status Pass
+    {
+        auto unit = make_unit_with_stmt(make_assert_stmt("chk_warn", 0));
+        auto sim = runtime::create_native_simulator();
+        sim->initialize(unit, "sva_top");
+
+        runtime::SimConfig cfg;
+        cfg.top_module = "sva_top";
+        cfg.sim_duration_ns = 10;
+        cfg.no_stop_fail = true;
+        auto res = sim->run(cfg);
+
+        EXPECT_EQ(res.status, runtime::SimResult::Status::Pass);
+        ASSERT_EQ(res.diagnostics.size(), 1u);
+        EXPECT_EQ(res.diagnostics.front().code, "DSV-5001");
+        EXPECT_EQ(res.diagnostics.front().severity, ir::Diagnostic::Severity::Warning);
+    }
+
+    // --coverage-branch tracks real taken/not-taken arms on StmtKind::If
+    {
+        ir::Stmt br;
+        br.kind = ir::StmtKind::If;
+        br.cond = std::make_unique<ir::Expr>(make_const(1));
+        br.then_stmt = std::make_unique<ir::Stmt>(make_cover_stmt("taken", 1));
+
+        auto unit = make_unit_with_stmt(std::move(br));
+        auto sim = runtime::create_native_simulator();
+        sim->initialize(unit, "sva_top");
+
+        runtime::SimConfig cfg;
+        cfg.top_module = "sva_top";
+        cfg.sim_duration_ns = 10;
+        cfg.coverage_branch = true;
+        auto res = sim->run(cfg);
+
+        EXPECT_EQ(res.status, runtime::SimResult::Status::Pass);
+        EXPECT_DOUBLE_EQ(res.coverage.branch_coverage_pct, 50.0);
+    }
+}

@@ -38,6 +38,12 @@ struct SimConfig {
     bool enable_4state = false;
     // T-030: worker thread count for StaticPartitioner (--threads N)
     size_t num_threads = 1;
+    // T-045: real runtime wiring for assertion, branch-coverage & scheduler flags
+    bool enable_assert = true;
+    bool no_stop_fail = false;
+    bool coverage_branch = false;
+    bool no_sched_zero_delay = false;
+    size_t unroll_limit = 64;
 };
 
 struct SimResult {
@@ -50,6 +56,7 @@ struct SimResult {
     struct CoverageStub {
         double line_coverage_pct = 0.0;
         double toggle_coverage_pct = 0.0;
+        double branch_coverage_pct = 0.0;
     } coverage;
     // T-016: runtime diagnostics flow through the unified funnel — engines
     // emit (DSIM-*/DUVM-*) here instead of printing to std::cerr; the final

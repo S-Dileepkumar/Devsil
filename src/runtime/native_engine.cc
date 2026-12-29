@@ -120,6 +120,11 @@ public:
         result.total_events_processed = 0;
         result.delta_cycles_exercised = 0;
         enable_4state_ = config.enable_4state;
+        enable_assert_ = config.enable_assert;
+        no_stop_fail_ = config.no_stop_fail;
+        coverage_branch_ = config.coverage_branch;
+        branch_arms_hit_.clear();
+        branch_arms_total_.clear();
 
         // T-011: build the coverage DB up-front so early-exit paths still flush.
         coverage_.reset();
@@ -250,6 +255,11 @@ public:
             uint64_t next_time = peek_next_event_time();
             if (next_time == UINT64_MAX || next_time > sim_duration_ns_) {
                 result.final_time_ns = current_time;
+                if (coverage_branch_ && !branch_arms_total_.empty()) {
+                    const double total_arms = static_cast<double>(branch_arms_total_.size() * 2);
+                    result.coverage.branch_coverage_pct =
+                        (static_cast<double>(branch_arms_hit_.size()) * 100.0) / total_arms;
+                }
                 if (wave_writer_) wave_writer_->close();
                 if (coverage_) {
                     if (!coverage_->write_db()) {
@@ -276,6 +286,11 @@ public:
         }
 
         result.final_time_ns = current_time;
+        if (coverage_branch_ && !branch_arms_total_.empty()) {
+            const double total_arms = static_cast<double>(branch_arms_total_.size() * 2);
+            result.coverage.branch_coverage_pct =
+                (static_cast<double>(branch_arms_hit_.size()) * 100.0) / total_arms;
+        }
         if (wave_writer_) wave_writer_->close();
         if (coverage_) {
             if (!coverage_->write_db()) {
@@ -527,6 +542,11 @@ public:
 
 private:
     bool enable_4state_ = false;
+    bool enable_assert_ = true;
+    bool no_stop_fail_ = false;
+    bool coverage_branch_ = false;
+    std::unordered_set<const ir::Stmt*> branch_arms_total_;
+    std::unordered_set<std::string> branch_arms_hit_;
     std::vector<const ir::Stmt*> observed_sva_;
     std::unordered_map<std::string, NativeSignalValue> signals_;
     // T-P0 parity: child-module port names whose waveform events are suppressed
@@ -833,6 +853,12 @@ private:
             case ir::StmtKind::If: {
                 if (stmt->cond) {
                     uint64_t cond_val = eval_expr(stmt->cond.get());
+                    if (coverage_branch_) {
+                        branch_arms_total_.insert(stmt);
+                        const std::string key = std::to_string(reinterpret_cast<uintptr_t>(stmt)) +
+                                                (cond_val != 0 ? ":T" : ":F");
+                        branch_arms_hit_.insert(key);
+                    }
                     if (cond_val != 0) {
                         if (stmt->then_stmt) execute_stmt(stmt->then_stmt.get(), proc_name);
                     } else if (stmt->else_stmt) {
@@ -1239,9 +1265,11 @@ private:
                 const bool unknown = ((ev.x_mask | ev.z_mask) != 0);
                 const bool passed = (!unknown && ev.val != 0);
                 if (stmt->kind == ir::StmtKind::Assert) {
+                    if (!enable_assert_) continue;
                     if (!passed) {
                         ir::Diagnostic d;
-                        d.severity = ir::Diagnostic::Severity::Error;
+                        d.severity = no_stop_fail_ ? ir::Diagnostic::Severity::Warning
+                                                   : ir::Diagnostic::Severity::Error;
                         d.code = "DSV-5001";
                         d.loc = {"", 0, 0};
                         d.message = stmt->target.empty()
@@ -1250,7 +1278,9 @@ private:
                                   std::to_string(time_ns) + " ns";
                         d.ieee_clause = 16;
                         result.diagnostics.push_back(std::move(d));
-                        result.status = SimResult::Status::Fail;
+                        if (!no_stop_fail_) {
+                            result.status = SimResult::Status::Fail;
+                        }
                     }
                     ++result.total_events_processed;
                 } else if (stmt->kind == ir::StmtKind::Cover) {
