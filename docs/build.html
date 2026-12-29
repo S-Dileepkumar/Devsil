@@ -104,12 +104,14 @@
 
     <div class="section">
         <h2>Quick Start</h2>
-        <pre class="code-block">mkdir build &amp;&amp; cd build
-cmake -B . -S .. \
-    -DDEV_SIL_FRONTEND_REAL=ON \
-    -DDEV_SIL_BACKEND_REAL=ON
-cmake --build . -j$(nproc)
-ctest --output-on-failure</pre>
+        <pre class="code-block">sudo apt-get install -y cmake build-essential libssl-dev zlib1g-dev llvm-18-dev verilator
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR=/usr/lib/llvm-18/cmake
+cmake --build build -j$(nproc)
+DEV_SIL_VERILATOR_ROOT=/usr ctest --test-dir build --output-on-failure -j$(nproc)</pre>
+        <p style="margin-top:0.75rem;color:#475569">
+            GitHub Actions runs both stub and <code>llvm-18-dev</code> + <code>verilator</code> jobs (<code>.github/workflows/ci.yml</code>),
+            and pushing a <code>v*</code> tag runs <code>.github/workflows/release.yml</code> to publish the Linux archive on 100% CTest pass.
+        </p>
     </div>
 
     <div class="section">

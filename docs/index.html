@@ -185,11 +185,14 @@
     </div>
 
     <div class="status-strip">
-        <strong>Current verified state (2026-12-08):</strong> T-007 native delta-cycle engine (11/11 ctest, 9-specimen
-        Verilator parity) · T-P0 auto-clock (11/11 ctest) · T-008 smart-rebuilds cache (11/11 ctest) ·
-        T-009 machine codegen O0&ndash;O3, <em>Phase 3 VERIFIED</em> (13/13 ctest, O0 9 instrs / O3 8 instrs measured) &rarr;
-        7 active specimens pass parity. See <a href="total-flow.html">total-flow</a> and
-        <a href="../eda-platform/docs/management/TASK_BOARD.md" style="color:#a78bfa">TASK_BOARD.md</a> for the authoritative task record.
+        <strong>Current verified state (v0.1.0 · 2026-12-21):</strong> <strong>29/29 CTest suites PASS</strong> (109.09s) ·
+        <code>chipsalliance/sv-tests</code> <strong>609/644 (94.6%)</strong> w/ <code>--with-uvm</code> (<code>uvm_resource_db</code> added) &amp;
+        <strong>68/72 (94.4%)</strong> expected-fail rejected · <code>antmicro/verilator-verification</code> <strong>77/147 (52.4%)</strong> ·
+        <code>AXI/</code> &amp; <code>opentitan.f</code> elaborate with <strong>0 errors</strong> ·
+        VCD + GTKWave-compatible FST (<code>--format fst</code>) · automated release workflow (<code>release.yml</code>).
+        See <a href="total-flow.html" style="color:#a78bfa">total-flow</a>,
+        <a href="../eda-platform/docs/roadmap/COMMERCIAL_ROADMAP.md" style="color:#a78bfa">COMMERCIAL_ROADMAP.md</a>, and
+        <a href="../eda-platform/docs/management/TASK_BOARD.md" style="color:#a78bfa">TASK_BOARD.md</a>.
     </div>
 
     <div class="nav-grid">
@@ -231,18 +234,21 @@
         <div class="diagram-box">
             <pre class="mermaid">
 flowchart LR
-    A["design.sv"] --> B["Slang Frontend<br/>(Apache 2.0)"]
+    A["SV / .v / .c / .cpp<br/>-f · -I · -D · --with-uvm"] --> B["Slang Frontend<br/>&amp; UVM Core (Apache 2.0)"]
+    A --> B2["DPI-C Adapter<br/>&amp; c_toolchain"]
     B --> C["DevSil IR<br/>src/core/ir.h"]
-    C --> D["Analysis Engine<br/>pluggable checks"]
-    C --> E["Compiler<br/>.ll text · real LLVM O0-O3"]
-    E --> F{"Smart-Rebuild Cache<br/>SHA-256 keyed"}
-    F --> G["Native Sim Engine<br/>delta-cycle scheduler"]
-    F --> H["Verilator Engine<br/>(external process)"]
-    G --> I["VCD Waveforms"]
+    B --> D["DiagnosticSink<br/>DSV·DVL·DDPI·DSIM"]
+    C --> E["Lint · UVM · OOP<br/>Randomize · Analysis"]
+    C --> F["NativeSimEngine<br/>--4state · DPI · SVA"]
+    C --> G["CompiledSimEngine<br/>LLVM .o → .so → dlopen"]
+    A --> H["VerilatorEngine<br/>(external, GPLv2)"]
+    B2 -. "dlopen .so" .-> F
+    F --> I["VCD / FST<br/>+ SQLite Coverage"]
+    G --> I
     H --> I
-    I --> J["Parity Gate"]
     style C fill:#7c3aed,stroke:#fff,color:#fff
-    style F fill:#f59e0b,stroke:#fff,color:#111
+    style D fill:#0284c7,stroke:#fff,color:#fff
+    style H fill:#dc2626,stroke:#fff,color:#fff
             </pre>
         </div>
         <h3>Key rule</h3>
@@ -255,10 +261,14 @@ flowchart LR
             <span class="tech-tag">C++20</span>
             <span class="tech-tag">CMake ≥ 3.22</span>
             <span class="tech-tag">Slang (Apache 2.0)</span>
-            <span class="tech-tag">LLVM 18.1.3</span>
-            <span class="tech-tag">GoogleTest</span>
+            <span class="tech-tag">LLVM 18 (AOT / .so)</span>
+            <span class="tech-tag">UVM Core (Apache 2.0)</span>
+            <span class="tech-tag">DPI-C / C++</span>
+            <span class="tech-tag">SQLite Coverage</span>
+            <span class="tech-tag">VCD &amp; FST (vcd2fst)</span>
+            <span class="tech-tag">GoogleTest (29/29)</span>
             <span class="tech-tag">Verilator 5.x (external, GPLv2)</span>
-            <span class="tech-tag">VCD (IEEE 1364)</span>
+            <span class="tech-tag">Ollama (external, AI-016)</span>
         </div>
     </div>
 
@@ -269,8 +279,9 @@ flowchart LR
             <li>▸ <a href="../eda-platform/docs/architecture/execution_model.md" style="color:#a78bfa">execution_model.md</a> — IEEE 1800 scheduling semantics the native engine implements (R1–R5)</li>
             <li>▸ <a href="../eda-platform/docs/architecture/data_model.md" style="color:#a78bfa">data_model.md</a> — the IR graph in depth</li>
             <li>▸ <a href="../eda-platform/docs/decisions/" style="color:#a78bfa">ADR-001 … ADR-008</a> — the reasoning behind every major choice</li>
-            <li>▸ <a href="../eda-platform/docs/management/TASK_BOARD.md" style="color:#a78bfa">TASK_BOARD.md</a> — live task status (T-001 … T-015)</li>
-            <li>▸ <a href="../eda-platform/docs/roadmap/" style="color:#a78bfa">roadmap/</a> — post-MVP: multi-language, coverage, random solver, GUI</li>
+            <li>▸ <a href="../eda-platform/docs/management/TASK_BOARD.md" style="color:#a78bfa">TASK_BOARD.md</a> — live task status (T-001 … T-034, AI-016 … AI-025)</li>
+            <li>▸ <a href="../eda-platform/docs/roadmap/COMMERCIAL_ROADMAP.md" style="color:#a78bfa">COMMERCIAL_ROADMAP.md</a> — Phases A–D commercial-grade EDA roadmap</li>
+            <li>▸ <a href="../CHANGELOG.md" style="color:#a78bfa">CHANGELOG.md</a> — v0.1.0 release notes</li>
         </ul>
     </div>
 
