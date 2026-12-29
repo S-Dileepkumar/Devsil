@@ -73,11 +73,16 @@ CompileResponse LlvmTextEmitter::compile(const CompileRequest& req)
     }
 
     // known signal names → widths (ports first, signals fill gaps)
+    // Register both bare name and <module>.<name> (Slang adapter prefix).
     std::map<std::string, int> widths;
-    for (const auto& p : m.ports)
+    for (const auto& p : m.ports) {
         widths.emplace(p.name, p.width);
-    for (const auto& s : m.signals)
+        widths.emplace(m.name + "." + p.name, p.width);
+    }
+    for (const auto& s : m.signals) {
         widths.emplace(s.name, s.width);
+        widths.emplace(m.name + "." + s.name, s.width);
+    }
 
     // fail loud on any unknown signal in values or assignment targets
     auto fail = [&](std::string msg)
@@ -135,6 +140,12 @@ CompileResponse LlvmTextEmitter::compile(const CompileRequest& req)
     std::ostringstream body;
     int counter = 0;
 
+    const std::string mod_prefix = m.name + ".";
+    auto bare_sig = [&](const std::string& n) -> std::string {
+        if (n.rfind(mod_prefix, 0) == 0) return n.substr(mod_prefix.size());
+        return n;
+    };
+
     // value expression → ("ssaname-or-const", result width)
     std::function<std::pair<std::string, int>(const Expr&)> emit_expr =
         [&](const Expr& e) -> std::pair<std::string, int>
@@ -147,7 +158,7 @@ CompileResponse LlvmTextEmitter::compile(const CompileRequest& req)
             return { std::to_string(e.const_val), iw(e.width) };
         case devsil::ir::ExprKind::VarRef:
             body << name << " = load i" << iw(e.width)
-                 << ", i" << iw(e.width) << "* @" << e.name << "\n";
+                 << ", i" << iw(e.width) << "* @" << bare_sig(e.name) << "\n";
             return { name, iw(e.width) };
         case devsil::ir::ExprKind::Binary:
         {
@@ -198,7 +209,7 @@ CompileResponse LlvmTextEmitter::compile(const CompileRequest& req)
                 v = wn;
             }
             body << "store i" << tw << " " << v << ", i" << tw << "* @"
-                 << s.target << "\n";
+                 << bare_sig(s.target) << "\n";
             break;
         }
         case devsil::ir::StmtKind::If:

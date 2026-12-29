@@ -173,6 +173,15 @@ private:
                     sm->getColumnNumber(diag.location));
             }
 
+            // Suppress noisy non-error advisories from vendored third_party/uvm-core/
+            // so human and AI debug logs focus on user RTL/TB diagnostics.
+            // Errors and Fatals always survive.
+            if (sev != ir::Diagnostic::Severity::Error &&
+                sev != ir::Diagnostic::Severity::Fatal &&
+                loc.file.find("third_party/uvm-core/") != std::string::npos) {
+                continue;
+            }
+
             // Use slang's own formatted message (subsystem + code number + text).
             // DevSil maps severity; the full message is kept for provenance.
             std::string msg = driver.diagEngine.formatMessage(diag);
