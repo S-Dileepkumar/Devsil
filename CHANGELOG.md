@@ -2,6 +2,26 @@
 
 All notable changes to **DevSil** are documented in this file.
 
+## [Unreleased] - v0.2.0-dev
+
+### Added
+- **Accellera UVM IEEE 1800.2-2020 Support (`T-038`, `T-040`):** `--with-uvm` automatically prefers `third_party/uvm-core/src` (with `-DUVM_NO_DPI` and automatic `uvm_pkg.sv` deduplication) and tracks index state in `.devsil_cache/uvm_core.stamp`. Added `--uvm-fast` for instant `<0.05s` clean-room `third_party/uvm/` iteration (`uvm_root::get()`, `uvm_report_server`, `uvm_severity`, `uvm_declare_p_sequencer`, `$time`-stamped log macros).
+- **Module-Internal Signal Extraction (`T-040`):** `slang_adapter.cc` `extractSignals()` populates `mod.signals` with integral `VariableSymbol` / `NetSymbol` declarations, resolving backend `unknown signal` errors across OpenTitan and UVM tops.
+- **Cleaner Human & AI Logs / Waveforms (`T-037`, `T-039`):**
+  - Timestamp-deduplicated IEEE 1364 VCD output with `$comment` header metadata and `devsil_summary` footer (`events`, `xz_events`, `final_time_ns`).
+  - Filtered non-error advisories from vendored `third_party/uvm-core/` (92.6% noise reduction on `mem-tb`: `1,197` → `89` diagnostics; all errors/fatals preserved).
+- **GUI & CI (`T-036`):** Rebuilt `src/gui/waveform_viewer.html` (AXI/TileLink-UL grouping, 4-state rendering, cursor/zoom/search, `.fst` `fst2vcd` guidance banner); synced `docs/*.html` to `v0.2.0-dev`; added real **Slang `v12.2.0`** cached CI job (`build-and-test-slang`) in `.github/workflows/ci.yml`.
+- **LLVM & Linter (`T-035`):** Sequential `always_ff` edge detection and unary ops (`~`, `!`) in `llvm_machine_emitter.cc`, hierarchical port lookup in `llvm_emitter.cc`, 15-rule `sv_linter.cc`, and OpenTitan `rv_timer_lite` FST specimen.
+
+### Verification
+- **Full CTest regression:** `29/29` suites PASSED (`120.74s`, real Slang v12.2 + LLVM 18 + Verilator 5.020).
+- **`chipsalliance/sv-tests`:** `635/644` (`98.6%`) expected-pass with `--with-uvm`, `68/72` (`94.4%`) expected-fail rejected.
+- **Real Open-Source Silicon & UVM:**
+  - `lowRISC/opentitan`: `timer_core.sv` **PASS** (elab+sim + VCD), `uart_core.sv` **PASS** (elab, 8 modules), `opentitan.f` & `rv_timer.f` **PASS** (0 errors, backend `cache-hit`).
+  - `pulp-platform/common_cells`: `42/84` standalone SV modules **PASS**.
+  - 13-file UVM `mem-tb` (`--with-uvm` + Accellera `uvm-core`): **`0 errors`, `89` diagnostics, `Compile (opt-level 1): success` (`build/ll/tbench_top.ll`)**.
+  - `antmicro/verilator-verification` (`--with-uvm`): `uvm-tests` `1/1`, `extra-uvm-features` `12/13`, `rand-types` `4/4`, `randomize` `2/2`.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added
