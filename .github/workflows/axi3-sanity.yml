@@ -1,0 +1,117 @@
+name: AXI3 Sanity Sandbox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/axi3-sanity.yml"
+      - "cmake/**"
+      - "example/sanity_checks/**"
+      - "src/**"
+      - "third_party/uvm/**"
+      - "CMakeLists.txt"
+      - "vcpkg.json"
+  pull_request:
+    paths:
+      - ".github/workflows/axi3-sanity.yml"
+      - "cmake/**"
+      - "example/sanity_checks/**"
+      - "src/**"
+      - "third_party/uvm/**"
+      - "CMakeLists.txt"
+      - "vcpkg.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  axi3-sanity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Prepare result directory
+        run: |
+          mkdir -p logs_basement/axi3_sanity
+          {
+            echo "Workflow: $GITHUB_WORKFLOW"
+            echo "Run: $GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo "Commit: $GITHUB_SHA"
+            echo "Runner: $ImageOS $ImageVersion"
+          } > logs_basement/axi3_sanity/environment.txt
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update 2>&1 | tee logs_basement/axi3_sanity/dependencies.log
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build build-essential libssl-dev zlib1g-dev \
+            2>&1 | tee -a logs_basement/axi3_sanity/dependencies.log
+
+      - name: Cache Slang v12.2
+        id: cache-slang
+        uses: actions/cache@v5
+        with:
+          path: third_party/slang-install
+          key: slang-v12.2-ubuntu24.04-${{ runner.arch }}
+
+      - name: Build and install Slang
+        if: steps.cache-slang.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch v12.2 https://github.com/MikePopoloski/slang.git /tmp/slang
+          cmake -S /tmp/slang -B /tmp/slang-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/third_party/slang-install" \
+            -DSLANG_INCLUDE_TESTS=OFF \
+            -DSLANG_INCLUDE_TOOLS=OFF \
+            -DSLANG_INCLUDE_PYLIB=OFF \
+            2>&1 | tee logs_basement/axi3_sanity/slang-install.log
+          cmake --build /tmp/slang-build -j"$(nproc)" \
+            2>&1 | tee -a logs_basement/axi3_sanity/slang-install.log
+          cmake --install /tmp/slang-build \
+            2>&1 | tee -a logs_basement/axi3_sanity/slang-install.log
+
+      - name: Build DevSil and run AXI3 sanity
+        id: run-axi3
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=TRUE \
+            2>&1 | tee logs_basement/axi3_sanity/run.log
+          cmake --build build --target DevSil -j"$(nproc)" \
+            2>&1 | tee -a logs_basement/axi3_sanity/run.log
+          make -C example/sanity_checks test DEV_SIL=../../build/src/DevSil \
+            2>&1 | tee -a logs_basement/axi3_sanity/run.log
+
+      - name: Stage AXI3 results
+        if: always()
+        run: |
+          mkdir -p logs_basement/axi3_sanity
+          printf 'Build and AXI3 test outcome: %s\n' \
+            '${{ steps.run-axi3.outcome }}' \
+            > logs_basement/axi3_sanity/result.txt
+          for artifact in \
+            example/sanity_checks/axi3_sanity_tb.vcd \
+            example/sanity_checks/reports/axi3_code_coverage.db \
+            example/sanity_checks/reports/axi3_code_coverage.html; do
+            if [ -s "$artifact" ]; then
+              cp "$artifact" logs_basement/axi3_sanity/
+            fi
+          done
+
+      - name: Upload AXI3 logs and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axi3-sanity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: logs_basement/axi3_sanity/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Fail job when AXI3 build or test failed
+        if: steps.run-axi3.outcome == 'failure'
+        run: exit 1

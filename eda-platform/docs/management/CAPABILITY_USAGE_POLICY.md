@@ -225,3 +225,23 @@
   runner deprecation warnings. A later image update exposed incompatible LLVM
   in the fallback job, so that job now explicitly disables both optional
   integrations and leaves their checks to the dedicated matrix jobs.
+
+### Minor: AXI3 Sanity Example Test Attempt (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used; no coverage-specific skill/plugin was
+  available.
+- **Tools**: GNU Make help/dry-run/test targets, repository build target, and local dependency
+  discovery.
+- **Outcome**: Help and dry-run passed. End-to-end `make test` was blocked because
+  `build/src/DevSil` is absent; `make build` was blocked because CMake is unavailable.
+  No simulator or prior VCD/coverage artifacts were present. The example documentation
+  confirms source covergroups are not sampled and no functional coverage score is produced;
+  no UVM source checkout or dependency installation was needed/performed.
+
+### Minor: AXI3 Workflow Sandbox (Dec 30, 2026)
+- **Skills/agents/plugins**: `automation-creator` was consulted to distinguish a repository
+  CI workflow from a cloud automation; no agents or cloud automation resources were used.
+- **Tools**: local workflow/YAML inspection, GNU Make workflow-pattern review, and `apply_patch`.
+- **Outcome**: Added a targeted Ubuntu Actions workflow to provision CMake/build tools, install
+  Slang v12.2 on cache miss, build DevSil, run AXI3 sanity, and upload logs and generated
+  wave/coverage files from `logs_basement/axi3_sanity/`. Local YAML parsing passed; the workflow
+  itself cannot run until pushed to GitHub. `actionlint` and local CMake/DevSil are unavailable.

@@ -72,6 +72,7 @@ AXI/
 # Cores-VeeR-EL2, learn_uvm2017_sv_verilator, uvm_tb_cross_bar
 external_benchmarks/
 logs/
+logs_basement/axi3_sanity/
 memory/
 rough
 *.log
