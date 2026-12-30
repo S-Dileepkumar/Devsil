@@ -121,6 +121,8 @@ make test
 make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
 make coverage INPUT=tests/specimens/ff_counter.sv \
   COVERAGE_DB=coverage.db COVERAGE_HTML=coverage.html
+make sim INPUT=rtl/top.sv INCDIRS="rtl/include common/include"
+make axi3-sanity AXI3_DURATION=800 MIN_FUNCTIONAL_COVERAGE=50
 make install PREFIX="$HOME/.local"
 ```
 
@@ -128,6 +130,10 @@ make install PREFIX="$HOME/.local"
 the SQLite database by default. Set `COVERAGE_HTML` to override its path; pass
 additional simulator options through `ARGS`, for example
 `ARGS="--duration 1000 --coverage-branch"`.
+For direct RTL sources, pass one or more whitespace-separated include paths with
+`INCDIRS`; the Makefile forwards each as `-I <dir>`. For an EDA filelist, either
+use `INCDIRS` or put `+incdir+<dir>` entries in the filelist. Paths containing
+spaces are not supported in `INCDIRS`; use a filelist entry for those cases.
 
 Use `BUILD_TYPE=Debug`, `BUILD_DIR=build-debug`, `JOBS=4`, or
 `CMAKE_ARGS="-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm"` to customize the build.

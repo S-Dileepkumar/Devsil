@@ -176,3 +176,15 @@
 - **Skills/agents/plugins**: none applicable or used.
 - **Tools**: repository reads, `apply_patch`, GNU Make help and dry-run checks.
 - **Outcome**: Added `make coverage` with configurable SQLite/HTML output paths and documented it in the README and HTML guide.
+
+### Minor: Makefile Include Paths and Comments (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch`, GNU Make dry-run checks, and `git diff --check`.
+- **Outcome**: Added `INCDIRS` forwarding to `run`, `sim`, and `coverage` targets and added user-facing comments and documentation for the root Makefile.
+
+### Major: T-047 AXI3 VIP Sanity Example (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch`, GNU Make help/dry-runs, Python syntax execution, synthetic VCD reporter exercise.
+- **Outcome**: Added `example/sanity_checks/` with AXI3 slave/UVM-style VIP sources,
+  an offline VCD-derived functional coverage reporter, dedicated Makefile, and root
+  `make axi3-sanity` integration.

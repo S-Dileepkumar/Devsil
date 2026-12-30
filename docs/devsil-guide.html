@@ -468,6 +468,8 @@ rtl/top.sv
 make test
 make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
                 make coverage INPUT=tests/specimens/ff_counter.sv
+                make sim INPUT=rtl/top.sv INCDIRS="rtl/include common/include"
+                make axi3-sanity AXI3_DURATION=800 MIN_FUNCTIONAL_COVERAGE=50
 make install PREFIX="$HOME/.local"</code></pre>
                 <table>
                     <thead><tr><th>Make variable</th><th>Default</th><th>Purpose</th></tr></thead>
@@ -478,6 +480,7 @@ make install PREFIX="$HOME/.local"</code></pre>
                         <tr><td><code>PREFIX</code></td><td><code>/usr/local</code></td><td>Install prefix for <code>make install</code></td></tr>
                         <tr><td><code>CMAKE_ARGS</code></td><td>Empty</td><td>Extra CMake configure arguments, e.g. <code>-DLLVM_DIR=...</code></td></tr>
                         <tr><td><code>INPUT</code></td><td>Required for <code>run</code> / <code>sim</code></td><td>RTL source file(s) or file list</td></tr>
+                        <tr><td><code>INCDIRS</code></td><td>Empty</td><td>Whitespace-separated include directories forwarded as <code>-I &lt;dir&gt;</code> for run, sim, and coverage</td></tr>
                         <tr><td><code>ARGS</code></td><td>Empty</td><td>Extra DevSil command-line arguments</td></tr>
                         <tr><td><code>SIM</code></td><td><code>native</code></td><td>Backend selected by <code>make sim</code></td></tr>
                         <tr><td><code>COVERAGE_DB</code></td><td><code>coverage.db</code></td><td>SQLite database path used by <code>make coverage</code></td></tr>
@@ -488,6 +491,11 @@ make install PREFIX="$HOME/.local"</code></pre>
                 the native simulator and creates both the coverage database and offline
                 HTML report. Use <code>ARGS="--duration 1000 --coverage-branch"</code>
                 for extra simulator options.</p>
+                <p>Pass include paths to Make targets with
+                <code>INCDIRS="rtl/include common/include"</code>; each path is
+                forwarded as <code>-I &lt;dir&gt;</code>. Filelists can also specify
+                <code>+incdir+&lt;dir&gt;</code>. Keep include directory names free of
+                spaces when using <code>INCDIRS</code>.</p>
                 <p>Examples: <code>make BUILD_TYPE=Debug</code>,
                 <code>make BUILD_DIR=build-debug</code>,
                 <code>make JOBS=4</code>, or

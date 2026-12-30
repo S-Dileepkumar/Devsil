@@ -78,6 +78,7 @@ rough
 *.bak
 *.bak-*
 *.vcd
+example/sanity_checks/reports/
 *.fst
 *.sqlite
 *.db

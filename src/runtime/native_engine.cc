@@ -550,7 +550,8 @@ public:
                 uvm_runner_.register_component(
                     cd.name, [name = cd.name](UvmPhaseKind, UvmConfigDb&) { (void)name; });
             }
-        
+        }
+
         cov_branch_ids_ = ir::coverage_branch_ids_for(unit);
 
         for (auto& [mod_name, mod] : unit.modules) {
