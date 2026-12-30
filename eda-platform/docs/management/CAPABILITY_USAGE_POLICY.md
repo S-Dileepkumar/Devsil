@@ -221,3 +221,5 @@
   system LLVM version instead of using the dedicated LLVM 18 job; all three CI
   jobs passed after these fixes. Applied the same isolation to the nightly
   compliance workflow, which also builds with Slang but has no LLVM requirement.
+  Upgraded checkout/cache actions to their verified Node 24 v5 releases to clear
+  runner deprecation warnings.
