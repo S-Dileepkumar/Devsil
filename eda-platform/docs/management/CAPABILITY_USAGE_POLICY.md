@@ -253,3 +253,12 @@
 - **Outcome**: Added Linux package setup and direct build/install verification
   instructions across the README and HTML/Markdown guides; updated `scripts/build.sh`
   to report missing tools and avoid implicit dependency installation.
+
+### Minor: Linux Install and `devsil` Command (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or available for the focused install/CLI task.
+- **Tools**: repository reads, `apply_patch`, shell wrapper test, C++ syntax check,
+  HTML/link checks, and `git diff --check`.
+- **Outcome**: Added root `INSTALL.md` with Slang-enabled Linux build instructions,
+  user-local installation, PATH setup, and CLI examples. Installed a lowercase
+  `devsil` launcher while retaining `DevSil`; added `--help`/`-h` and a CI package
+  smoke check. Full CMake/CTest validation is unavailable because CMake is absent.

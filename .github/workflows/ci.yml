@@ -71,6 +71,8 @@ jobs:
         run: |
           cmake --install build --prefix build/pkg
           test -x build/pkg/bin/DevSil
+          test -x build/pkg/bin/devsil
+          build/pkg/bin/devsil --help
 
   build-and-test-slang:
     runs-on: ubuntu-24.04

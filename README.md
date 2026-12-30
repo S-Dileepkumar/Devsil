@@ -15,12 +15,13 @@ Modular RTL compilation and simulation environment. Parses SystemVerilog via [Sl
 1. [Mission](#mission)
 2. [Architecture](#architecture)
 3. [Quick Start](#quick-start)
-4. [CLI Reference](#cli-reference)
-5. [Specimens & Tests](#specimens--tests)
-6. [Writing Your Own Testbench](#writing-your-own-testbench)
-7. [Known Limitations](#known-limitations)
-8. [Roadmap](#roadmap)
-9. [Credits](#credits)
+4. [Linux Installation Guide](INSTALL.md)
+5. [CLI Reference](#cli-reference)
+6. [Specimens & Tests](#specimens--tests)
+7. [Writing Your Own Testbench](#writing-your-own-testbench)
+8. [Known Limitations](#known-limitations)
+9. [Roadmap](#roadmap)
+10. [Credits](#credits)
 
 ---
 
@@ -79,6 +80,9 @@ src/
 ---
 
 ## Quick Start
+
+For a complete Linux setup that installs the `devsil` command and configures
+your shell PATH, follow the [Linux Installation Guide](INSTALL.md).
 
 ### Prerequisites
 
@@ -192,6 +196,9 @@ make -C example/sanity_checks help
 make -C example/sanity_checks test DURATION=800
 make install PREFIX="$HOME/.local"
 ```
+
+After adding `$HOME/.local/bin` to your `PATH`, invoke the installed CLI as
+`devsil`; the original executable name `DevSil` remains available too.
 
 The root `Makefile` is the general build and simulation template used in this
 guide. The AXI3 example has its own Makefile under `example/sanity_checks/`;

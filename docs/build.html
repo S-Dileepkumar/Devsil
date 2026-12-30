@@ -104,54 +104,32 @@
 
     <div class="section">
         <h2>Quick Start</h2>
-        <p>Install CMake (3.22 or newer), a C++20 compiler, GNU Make, Git, and Python 3
-           using your Linux distribution's package manager.</p>
-        <pre class="code-block"># Debian/Ubuntu
-sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build git python3 libssl-dev
-
-# Fedora/RHEL-family
-sudo dnf install -y gcc-c++ cmake ninja-build make git python3 openssl-devel
-
-# Arch Linux
-sudo pacman -S --needed base-devel cmake ninja git python openssl</pre>
-        <p>Then confirm the tools and build, test, and optionally install:</p>
-        <pre class="code-block">cmake --version
-c++ --version
-make --version
-git --version
-
-make help
-make
+        <p>For supported Linux package commands, building Slang for real HDL parsing,
+           installing DevSil, and making the lowercase <code>devsil</code> command
+           available in your shell, follow the
+           <a href="../INSTALL.md">Linux Installation Guide</a>.</p>
+        <pre class="code-block">make
 make test
 make install PREFIX="$HOME/.local"
-"$HOME/.local/bin/DevSil" --help</pre>
+export PATH="$HOME/.local/bin:$PATH"
+devsil --help</pre>
         <p style="margin-top:0.75rem;color:#475569">
-            DevSil does not install missing system packages automatically. Slang and LLVM
-            are optional build integrations: CMake reports stub fallbacks when they are
-            absent. Verilator is external to the DevSil binary and optional.
+            DevSil does not install missing system packages automatically. Slang is
+            optional for building, but required to parse real HDL. LLVM and Verilator
+            are optional integrations.
         </p>
-        <p>Alternative direct CMake build and install flow:</p>
+        <p>Alternative direct CMake build and install flow (the installed
+           <code>devsil</code> command is included):</p>
         <pre class="code-block">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-cmake --install build --prefix "$HOME/.local"</pre>
-        <p>The legacy quick commands are also retained below:</p>
-        <pre class="code-block">make help
-make
-make test
-make install PREFIX="$HOME/.local"
-"$HOME/.local/bin/DevSil" --help</pre>
-        <p>To configure and install with CMake directly:</p>
-        <pre class="code-block">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix "$HOME/.local"</pre>
+cmake --install build --prefix "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+devsil --help</pre>
         <p style="margin-top:0.75rem;color:#475569">
-            CMake detects Slang and LLVM at configure time. Builds can use fallback
-            adapters when they are absent; install them when you need the real
-            SystemVerilog frontend or LLVM backend. Verilator is optional and runs
-            only as an external process.
+            CMake detects Slang and LLVM at configure time. Without Slang the build
+            uses a stub frontend, which cannot parse real HDL. Verilator runs only as
+            an external process.
         </p>
     </div>
 
@@ -232,10 +210,12 @@ graph LR
 
     <div class="section">
         <h2>Installation Layout</h2>
-        <p>The install target places the executable under the selected prefix:</p>
+        <p>The install target keeps the original executable and adds a lowercase
+           launcher, so you can invoke DevSil as <code>devsil</code>:</p>
         <pre class="code-block">$HOME/.local/
 └── bin/
-    └── DevSil</pre>
+    ├── DevSil
+    └── devsil</pre>
         <p>By default, the prefix is <code>/usr/local</code>. Use
            <code>PREFIX="$HOME/.local"</code> with <code>make install</code>, or
            <code>--prefix "$HOME/.local"</code> with <code>cmake --install</code>

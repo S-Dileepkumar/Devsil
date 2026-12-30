@@ -57,5 +57,6 @@ set(DEV_SIL_SQLITE3_LIB ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite/libsqlite
 include(cmake/devsil_cache.cmake)
 
 add_subdirectory(src)
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/devsil" DESTINATION bin)
 enable_testing()
 add_subdirectory(tests)

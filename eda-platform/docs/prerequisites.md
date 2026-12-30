@@ -113,11 +113,13 @@ cmake --version
 c++ --version
 make
 make install PREFIX="$HOME/.local"
-"$HOME/.local/bin/DevSil" --help
+export PATH="$HOME/.local/bin:$PATH"
+devsil --help
 ```
 
 The default install prefix is `/usr/local`; installing there may require elevated
-permissions. For a direct CMake workflow, configure and build first, then run
-`cmake --install build --prefix "$HOME/.local"`. Slang and LLVM are detected
-automatically at configure time and can be installed separately when their real
-frontend/backend functionality is needed.
+permissions. For the complete Linux setup, optional Slang installation, PATH
+configuration, and usage examples, see the repository-root
+[`INSTALL.md`](../../INSTALL.md). For a direct CMake workflow, configure and build
+first, then run `cmake --install build --prefix "$HOME/.local"`. Slang is required
+for real RTL parsing; LLVM and Verilator are optional integrations.

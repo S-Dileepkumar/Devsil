@@ -232,26 +232,23 @@ make test</code></pre>
                 <p>CMake reports whether Slang and LLVM were found and selects real or stub
                 adapters accordingly. To run the test suite:</p>
                 <pre><code>ctest --test-dir build --output-on-failure</code></pre>
-                <p>Optional Debian/Ubuntu packages for the real integrations:</p>
-                <pre><code># Slang: build and install from source as shown in the root README
-sudo apt-get install -y libllvm-dev llvm-dev  # LLVM backend
-sudo apt-get install -y verilator              # External parity backend</code></pre>
+                <p>For a complete install that builds the real Slang frontend, installs
+                the <code>devsil</code> command, and configures your PATH, follow the
+                <a href="../INSTALL.md">Linux Installation Guide</a>.</p>
 
                 <h3 id="cmake-installation">CMake Installation</h3>
-                <p>The project installs the <code>DevSil</code> executable to the
-                <code>bin</code> directory of the selected prefix. Use the root
-                Makefile to build and install:</p>
+                <p>The install contains the original <code>DevSil</code> binary and a
+                lowercase <code>devsil</code> launcher in the <code>bin</code>
+                directory of the selected prefix:</p>
                 <pre><code>make
 make install PREFIX="$HOME/.local"
-"$HOME/.local/bin/DevSil" --help</code></pre>
+export PATH="$HOME/.local/bin:$PATH"
+devsil --help</code></pre>
                 <p>To install an already configured CMake build directly:</p>
                 <pre><code>cmake --install build --prefix "$HOME/.local"
-"$HOME/.local/bin/DevSil" --help</code></pre>
-                <p>On systems where <code>~/.local/bin</code> is not on
-                <code>PATH</code>, add it to your shell's path or invoke DevSil by its
-                full path as shown above. Slang and LLVM are detected at configure
-                time and are optional for the fallback build; install them when their
-                real frontend/backend functionality is needed.</p>
+"$HOME/.local/bin/devsil" --help</code></pre>
+                <p>For Verilog/SystemVerilog parsing, install Slang before building.
+                LLVM and Verilator remain optional integrations.</p>
                 <table>
                     <thead><tr><th>CMake setting</th><th>Default</th><th>Effect</th></tr></thead>
                     <tbody>
