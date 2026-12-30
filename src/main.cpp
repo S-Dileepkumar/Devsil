@@ -62,6 +62,8 @@ static void print_usage(const char* prog) {
     std::cerr << "  --seed <n>               random seed for --random-inputs (T-012)\n";
     std::cerr << "  --coverage               enable coverage collection during --sim native (T-011)\n";
     std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
+    std::cerr << "  --coverage-html <path>   write offline HTML report "
+                 "(default: DB path with .html)\n";
     std::cerr << "  --max-memory <MiB>       coverage DB LRU memory cap in MiB (T-022)\n";
     std::cerr << "  --4state                 enable 4-state (0/1/X/Z) propagation (T-025)\n";
     std::cerr << "  --threads <N>            static partition thread count (default 1) (T-030)\n";
@@ -111,6 +113,7 @@ int main(int argc, char** argv) {
     // T-011: coverage collection
     bool coverage_enabled = false;
     std::string coverage_output;
+    std::string coverage_html_output;
     size_t max_memory_mib = 0;
     std::string clock_port;
     // T-012: random stimulus
@@ -356,6 +359,13 @@ int main(int argc, char** argv) {
                 return 1;
             }
             coverage_output = argv[++i];
+        } else if (arg == "--coverage-html") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --coverage-html requires a path\n";
+                return 1;
+            }
+            coverage_html_output = argv[++i];
+            coverage_enabled = true;
         } else if (arg == "--max-memory") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --max-memory requires a MiB value\n";
@@ -798,14 +808,50 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    // T-011: --coverage is meaningful only in simulation mode.
-    if (coverage_enabled && sim_backend.empty()) {
-        std::cerr << "error: --coverage requires --sim native\n";
+    // T-011: inline coverage collection is currently implemented by native only.
+    if (coverage_enabled && sim_backend != "native") {
+        std::cerr << "error: coverage reports currently require --sim native\n";
         return 1;
     }
     // T-011: --coverage-output without --coverage is a no-op; warn.
     if (!coverage_output.empty() && !coverage_enabled) {
         std::cerr << "warning: --coverage-output given without --coverage; ignored\n";
+    }
+    std::string coverage_html_path = coverage_html_output;
+    if (coverage_enabled && coverage_html_path.empty()) {
+        const std::string db_path = coverage_output.empty() ? "coverage.db" : coverage_output;
+        std::filesystem::path default_html(db_path);
+        default_html.replace_extension(".html");
+        coverage_html_path = default_html.string();
+    }
+    if (coverage_enabled) {
+        const std::string db_path = coverage_output.empty() ? "coverage.db" : coverage_output;
+        auto same_path = [](const std::string& lhs, const std::string& rhs) {
+            std::error_code ec;
+            const auto left = std::filesystem::weakly_canonical(lhs, ec);
+            if (ec) return std::filesystem::path(lhs).lexically_normal() ==
+                           std::filesystem::path(rhs).lexically_normal();
+            const auto right = std::filesystem::weakly_canonical(rhs, ec);
+            if (ec) return std::filesystem::path(lhs).lexically_normal() ==
+                           std::filesystem::path(rhs).lexically_normal();
+            return left == right;
+        };
+        if (same_path(db_path, coverage_html_path)) {
+            std::cerr << "error: --coverage-html must not overwrite the coverage database\n";
+            return 1;
+        }
+        for (const auto& source : source_files) {
+            if (same_path(source, db_path)) {
+                std::cerr << "error: --coverage-output must not overwrite source file '"
+                          << source << "'\n";
+                return 1;
+            }
+            if (same_path(source, coverage_html_path)) {
+                std::cerr << "error: --coverage-html must not overwrite source file '"
+                          << source << "'\n";
+                return 1;
+            }
+        }
     }
 
     // --- Simulation mode (--sim provided) ---
@@ -943,6 +989,34 @@ int main(int argc, char** argv) {
                   << "}\n";
     }
 
+    // T-011: print the coverage report (engine already wrote the SQLite DB
+    // at end-of-run when config.coverage_enabled). Produce HTML by default;
+    // --coverage-html selects a different destination.
+    if (config.coverage_enabled) {
+        if (!result.coverage_data_written) {
+            std::cerr << "error: coverage database write failed; HTML report not generated\n";
+            return 1;
+        }
+        const std::string db_path =
+            config.coverage_output.empty() ? "coverage.db" : config.coverage_output;
+        const auto rep = devsil::cli::read_coverage_db(db_path);
+        if (!rep.db_openable) {
+            std::cerr << "error: could not read coverage database '" << db_path << "'\n";
+            return 1;
+        }
+        std::cout << "\n"
+                  << devsil::cli::format_report(rep, db_path);
+        const bool report_written = devsil::cli::write_html_report(
+            rep, db_path, coverage_html_path, "0.1.0", coverage_branch,
+            result.coverage.branch_arms_hit, result.coverage.branch_arms_total);
+        if (!report_written) {
+            std::cerr << "error: could not write coverage HTML report to '"
+                      << coverage_html_path << "'\n";
+            return 1;
+        }
+        std::cout << "HTML coverage report: " << coverage_html_path << "\n";
+    }
+
     // T-016: runtime diagnostics print through the unified reporter. Exit
     // contract: Fatal -> 2 dominates; Error -> 1; engine status Pass w/o
     // diagnostics -> 0.
@@ -952,16 +1026,6 @@ int main(int argc, char** argv) {
     if (sim_exit == ir::DiagExitCode::Error ||
         result.status == runtime::SimResult::Status::InfiniteLoop)
         return 1;
-
-    // T-011: print the coverage report (engine already wrote the SQLite DB
-    // at end-of-run when config.coverage_enabled).
-    if (config.coverage_enabled) {
-        const std::string db_path =
-            config.coverage_output.empty() ? "coverage.db" : config.coverage_output;
-        const auto rep = devsil::cli::read_coverage_db(db_path);
-        std::cout << "\n"
-                  << devsil::cli::format_report(rep, db_path);
-    }
 
     // If coverage was enabled but write_db failed, the engine already set
     // result.status = Error; we just propagate the exit code.

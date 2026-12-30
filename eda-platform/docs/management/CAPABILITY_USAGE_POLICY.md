@@ -151,3 +151,28 @@
   - **Agents used**: code-reviewer (PASS-WITH-FINDINGS; 2 nits applied and merged: tighten signal-name validation in parse, improve error-message formatting for restore failures); both nits resolved
   - **Plugins/Tools used**: GTest (`state_snapshot_test`); ctest integration (14/14 PASSED after closeout); Bash
   - **Outcome**: `save_state`/`restore_state` implemented in both `NativeSimEngine` and `VerilatorEngine` per `ISimulationEngine` interface. Full round-trip save→restore+run verified. `--save-state`/`--load-snapshot` CLI flags implemented. Mission COMPLETED with 14/14 ctest PASSED.
+
+### Minor: DevSil User and Reference Guide (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used; no repository `.claude/rules/` or global `~/.claude/` installation was available.
+- **Tools**: repository file reads, `apply_patch`, and Markdown/HTML link checks.
+- **Outcome**: Added `docs/devsil-guide.html` covering the requested getting-started, user, and reference topics; linked it from `docs/index.html`.
+
+### Minor: Root Makefile for Users (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch` and GNU Make (Make's dry-run targets passed; CMake is not installed in the session, so the build/test path could not execute).
+- **Outcome**: Added a root Makefile wrapping CMake configure/build/test/install/run/sim/clean tasks; documented its targets and variables in the README and HTML guide.
+
+### Major: T-046 Native Coverage HTML Reports (Dec 30, 2026)
+- **Capability mapping**: C++ subsystem route → focused GTest/syntax validation; independent
+  review route → session `code-review` agent; no matching coverage skill/plugin/workflow.
+- **Agents/tools used**: `code-review` agent; `apply_patch`; direct `g++` builds with vendored
+  SQLite and GTest sources. No MCP validation or file-level secret scanner was available.
+- **Outcome**: Self-contained interactive HTML export, default `.html` path and
+  `--coverage-html`; data limited to collected line, branch, assertion, and toggle metrics.
+  `CoverageEngineTest` 5/5 and `CoverageIntegrationTest` 3/3 pass when directly compiled.
+  CMake/CTest unavailable. Functional coverage remains blocked pending real instrumentation.
+
+### Minor: Coverage Make Target (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: repository reads, `apply_patch`, GNU Make help and dry-run checks.
+- **Outcome**: Added `make coverage` with configurable SQLite/HTML output paths and documented it in the README and HTML guide.

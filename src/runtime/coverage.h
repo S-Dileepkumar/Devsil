@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <list>
 #include <cstddef>
+#include <vector>
 
 #include "../core/ir.h"
 
@@ -41,6 +42,8 @@ public:
     // signal_hash: stable hash of hierarchical signal name; bit_index: 0..width-1.
     void record_toggle(uint64_t signal_hash, int bit_index);
     void record_assertion(const ir::SourceLocation& loc, bool pass);
+    void set_branch_ids(std::vector<uint64_t> branch_ids);
+    void record_branch(uint64_t coverage_id, bool condition_true);
 
     // Batched SQLite write at end-of-run. Returns true on success (or disabled).
     bool write_db();
@@ -58,16 +61,23 @@ public:
     size_t line_hits_count() const { return line_hits_.size(); }
     size_t bit_toggles_count() const { return bit_toggles_.size(); }
     size_t assertion_count() const { return assertions_.size(); }
+    size_t branch_arms_hit_count() const;
+    size_t branch_arms_total_count() const { return branches_.size() * 2; }
 
 private:
     struct LineHit { uint64_t hits = 0; };
     struct BitToggle { uint64_t toggles = 0; };
     struct AssertHit { uint64_t pass = 0; uint64_t fail = 0; };
+    struct BranchHit {
+        uint64_t true_hits = 0;
+        uint64_t false_hits = 0;
+    };
 
     CoverageConfig config_;
     std::unordered_map<uint64_t, LineHit> line_hits_;
     std::unordered_map<uint64_t, BitToggle> bit_toggles_;
     std::unordered_map<std::string, AssertHit> assertions_;
+    std::unordered_map<uint64_t, BranchHit> branches_;
     std::unordered_map<uint64_t, ir::SourceLocation> loc_map_;  // coverage_id -> loc
 
     // LRU bookkeeping for line_hits_ (INF-005): oldest at the back.

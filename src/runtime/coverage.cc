@@ -70,6 +70,33 @@ void CoverageDatabase::record_assertion(const ir::SourceLocation& loc, bool pass
     if (pass) a.pass++; else a.fail++;
 }
 
+void CoverageDatabase::set_branch_ids(std::vector<uint64_t> branch_ids) {
+    branches_.clear();
+    branches_.reserve(branch_ids.size());
+    for (uint64_t id : branch_ids)
+        branches_.try_emplace(id);
+}
+
+void CoverageDatabase::record_branch(uint64_t coverage_id, bool condition_true) {
+    if (!config_.enabled || coverage_id == 0) return;
+    auto it = branches_.find(coverage_id);
+    if (it == branches_.end()) return;
+    if (condition_true)
+        ++it->second.true_hits;
+    else
+        ++it->second.false_hits;
+}
+
+size_t CoverageDatabase::branch_arms_hit_count() const {
+    size_t count = 0;
+    for (const auto& [id, branch] : branches_) {
+        (void)id;
+        if (branch.true_hits > 0) ++count;
+        if (branch.false_hits > 0) ++count;
+    }
+    return count;
+}
+
 std::string CoverageDatabase::assertion_key(const ir::SourceLocation& loc) {
     return loc.file + ":" + std::to_string(loc.line);
 }
@@ -113,9 +140,14 @@ bool CoverageDatabase::write_db() {
     }
 
     // End-of-run, single-writer, no need to survive crash: fastest journal.
-    (void)sqlite3_exec(db,
-        "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN TRANSACTION;",
-        nullptr, nullptr, nullptr);
+    if (sqlite3_exec(db,
+            "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN TRANSACTION;",
+            nullptr, nullptr, nullptr) != SQLITE_OK) {
+        std::cerr << "coverage: transaction start failed: "
+                  << sqlite3_errmsg(db) << "\n";
+        sqlite3_close(db);
+        return false;
+    }
 
     const char* schema =
         "CREATE TABLE IF NOT EXISTS coverage_file ("
@@ -139,13 +171,42 @@ bool CoverageDatabase::write_db() {
         "  pass INTEGER NOT NULL DEFAULT 0,"
         "  fail INTEGER NOT NULL DEFAULT 0,"
         "  PRIMARY KEY(file_id, line),"
+        "  FOREIGN KEY(file_id) REFERENCES coverage_file(id));"
+        "CREATE TABLE IF NOT EXISTS branch_hits ("
+        "  branch_id INTEGER NOT NULL,"
+        "  file_id INTEGER NOT NULL,"
+        "  line INTEGER NOT NULL,"
+        "  true_hits INTEGER NOT NULL DEFAULT 0,"
+        "  false_hits INTEGER NOT NULL DEFAULT 0,"
+        "  PRIMARY KEY(file_id, branch_id),"
         "  FOREIGN KEY(file_id) REFERENCES coverage_file(id));";
     if (sqlite3_exec(db, schema, nullptr, nullptr, nullptr) != SQLITE_OK) {
         std::cerr << "coverage: schema creation failed: "
                   << sqlite3_errmsg(db) << "\n";
+        (void)sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
         sqlite3_close(db);
         return false;
     }
+
+    // One output database represents the current simulation run. Use
+    // --merge-coverage to combine multiple run databases explicitly.
+    const char* clear_run_data =
+        "DELETE FROM branch_hits; DELETE FROM assertion_hits; "
+        "DELETE FROM bit_toggles; DELETE FROM line_hits; DELETE FROM coverage_file;";
+    if (sqlite3_exec(db, clear_run_data, nullptr, nullptr, nullptr) != SQLITE_OK) {
+        std::cerr << "coverage: clearing previous run data failed: "
+                  << sqlite3_errmsg(db) << "\n";
+        (void)sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        sqlite3_close(db);
+        return false;
+    }
+
+    bool write_ok = true;
+    auto mark_write_error = [&](const char* operation) {
+        std::cerr << "coverage: " << operation << " failed: "
+                  << sqlite3_errmsg(db) << "\n";
+        write_ok = false;
+    };
 
     // coverage_id -> (file, line), registered by the engine from the IR.
     auto file_id_of = [&](const char* path_cstr) -> int64_t {
@@ -153,23 +214,56 @@ bool CoverageDatabase::write_db() {
         int64_t fid = 0;
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db, "SELECT id FROM coverage_file WHERE path = ?",
-                               -1, &stmt, nullptr) == SQLITE_OK) {
-            sqlite3_bind_text(stmt, 1, p.c_str(), -1, SQLITE_TRANSIENT);
-            if (sqlite3_step(stmt) == SQLITE_ROW) fid = sqlite3_column_int64(stmt, 0);
-            sqlite3_finalize(stmt);
+                               -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("coverage_file lookup prepare");
+            return 0;
         }
+        sqlite3_bind_text(stmt, 1, p.c_str(), -1, SQLITE_TRANSIENT);
+        const int lookup_result = sqlite3_step(stmt);
+        if (lookup_result == SQLITE_ROW) {
+            fid = sqlite3_column_int64(stmt, 0);
+        } else if (lookup_result != SQLITE_DONE) {
+            mark_write_error("coverage_file lookup");
+        }
+        sqlite3_finalize(stmt);
         if (fid == 0) {
             stmt = nullptr;
             if (sqlite3_prepare_v2(db, "INSERT INTO coverage_file(path) VALUES(?)",
-                                   -1, &stmt, nullptr) == SQLITE_OK) {
-                sqlite3_bind_text(stmt, 1, p.c_str(), -1, SQLITE_TRANSIENT);
-                sqlite3_step(stmt);
-                sqlite3_finalize(stmt);
-                fid = sqlite3_last_insert_rowid(db);
+                                   -1, &stmt, nullptr) != SQLITE_OK) {
+                mark_write_error("coverage_file insert prepare");
+                return 0;
             }
+            sqlite3_bind_text(stmt, 1, p.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(stmt) != SQLITE_DONE)
+                mark_write_error("coverage_file insert");
+            else
+                fid = sqlite3_last_insert_rowid(db);
+            sqlite3_finalize(stmt);
         }
         return fid;
     };
+
+    // Persist known instrumented locations even when their hit count is zero.
+    // This lets reports distinguish uncovered points from source not tracked
+    // by the runtime.
+    for (const auto& [cov_id, loc] : loc_map_) {
+        (void)cov_id;
+        if (loc.file.empty() || loc.line == 0) continue;
+        const int64_t fid = file_id_of(loc.file.c_str());
+        if (fid == 0) continue;
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db,
+                "INSERT OR IGNORE INTO line_hits(file_id, line, hits) VALUES(?,?,0)",
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("zero-hit location prepare");
+            continue;
+        }
+        sqlite3_bind_int64(stmt, 1, fid);
+        sqlite3_bind_int(stmt, 2, static_cast<int>(loc.line));
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("zero-hit location write");
+        sqlite3_finalize(stmt);
+    }
 
     // line_hits: map coverage_id -> SourceLocation (from the engine).
     // UPSERT: several instrumented statements can share one source line;
@@ -178,21 +272,24 @@ bool CoverageDatabase::write_db() {
         auto loc_it = loc_map_.find(cov_id);
         if (loc_it == loc_map_.end()) continue;  // evicted/unknown: skip
         const ir::SourceLocation& loc = loc_it->second;
+        if (loc.file.empty() || loc.line == 0) continue;
         int64_t fid = file_id_of(loc.file.c_str());
+        if (fid == 0) continue;
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db,
                 "INSERT INTO line_hits(file_id, line, hits) VALUES(?,?,?) "
                 "ON CONFLICT(file_id, line) DO UPDATE SET hits = "
                 "line_hits.hits + excluded.hits",
-                -1, &stmt, nullptr) == SQLITE_OK) {
-            sqlite3_bind_int64(stmt, 1, fid);
-            sqlite3_bind_int(stmt, 2, static_cast<int>(loc.line));
-            sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(hit.hits));
-            if (sqlite3_step(stmt) != SQLITE_DONE)
-                std::cerr << "coverage: line_hits write failed: "
-                          << sqlite3_errstr(sqlite3_errcode(db)) << "\n";
-            sqlite3_finalize(stmt);
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("line_hits prepare");
+            continue;
         }
+        sqlite3_bind_int64(stmt, 1, fid);
+        sqlite3_bind_int(stmt, 2, static_cast<int>(loc.line));
+        sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(hit.hits));
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("line_hits write");
+        sqlite3_finalize(stmt);
     }
 
     // bit_toggles: decode packed key.
@@ -202,13 +299,16 @@ bool CoverageDatabase::write_db() {
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db,
                 "INSERT INTO bit_toggles(signal_id, bit, toggles) VALUES(?,?,?)",
-                -1, &stmt, nullptr) == SQLITE_OK) {
-            sqlite3_bind_int64(stmt, 1, static_cast<int64_t>(sig_id));
-            sqlite3_bind_int(stmt, 2, bit);
-            sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(bt.toggles));
-            sqlite3_step(stmt);
-            sqlite3_finalize(stmt);
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("bit_toggles prepare");
+            continue;
         }
+        sqlite3_bind_int64(stmt, 1, static_cast<int64_t>(sig_id));
+        sqlite3_bind_int(stmt, 2, bit);
+        sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(bt.toggles));
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("bit_toggles write");
+        sqlite3_finalize(stmt);
     }
 
     // assertion_hits: key is "file:line".
@@ -217,26 +317,69 @@ bool CoverageDatabase::write_db() {
         if (colon == std::string::npos) continue;
         std::string file = key.substr(0, colon);
         int line = 0;
-        try { line = std::stoi(key.substr(colon + 1)); } catch (...) { continue; }
+        try {
+            line = std::stoi(key.substr(colon + 1));
+        } catch (...) {
+            mark_write_error("invalid assertion source location");
+            continue;
+        }
         int64_t fid = file_id_of(file.c_str());
+        if (fid == 0) continue;
         sqlite3_stmt* stmt = nullptr;
         if (sqlite3_prepare_v2(db,
                 "INSERT INTO assertion_hits(file_id, line, hits, pass, fail)"
                 " VALUES(?,?,?,?,?)",
-                -1, &stmt, nullptr) == SQLITE_OK) {
-            sqlite3_bind_int64(stmt, 1, fid);
-            sqlite3_bind_int(stmt, 2, line);
-            sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(ah.pass + ah.fail));
-            sqlite3_bind_int64(stmt, 4, static_cast<int64_t>(ah.pass));
-            sqlite3_bind_int64(stmt, 5, static_cast<int64_t>(ah.fail));
-            sqlite3_step(stmt);
-            sqlite3_finalize(stmt);
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("assertion_hits prepare");
+            continue;
         }
+        sqlite3_bind_int64(stmt, 1, fid);
+        sqlite3_bind_int(stmt, 2, line);
+        sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(ah.pass + ah.fail));
+        sqlite3_bind_int64(stmt, 4, static_cast<int64_t>(ah.pass));
+        sqlite3_bind_int64(stmt, 5, static_cast<int64_t>(ah.fail));
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("assertion_hits write");
+        sqlite3_finalize(stmt);
     }
 
-    (void)sqlite3_exec(db, "COMMIT;", nullptr, nullptr, nullptr);
+    for (const auto& [branch_id, branch] : branches_) {
+        auto loc_it = loc_map_.find(branch_id);
+        if (loc_it == loc_map_.end()) continue;
+        const ir::SourceLocation& loc = loc_it->second;
+        if (loc.file.empty() || loc.line == 0) continue;
+        const int64_t fid = file_id_of(loc.file.c_str());
+        if (fid == 0) continue;
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db,
+                "INSERT INTO branch_hits(branch_id, file_id, line, true_hits, false_hits)"
+                " VALUES(?,?,?,?,?) ON CONFLICT(file_id, branch_id) DO UPDATE SET "
+                "true_hits = branch_hits.true_hits + excluded.true_hits, "
+                "false_hits = branch_hits.false_hits + excluded.false_hits",
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("branch_hits prepare");
+            continue;
+        }
+        sqlite3_bind_int64(stmt, 1, static_cast<int64_t>(branch_id));
+        sqlite3_bind_int64(stmt, 2, fid);
+        sqlite3_bind_int(stmt, 3, static_cast<int>(loc.line));
+        sqlite3_bind_int64(stmt, 4, static_cast<int64_t>(branch.true_hits));
+        sqlite3_bind_int64(stmt, 5, static_cast<int64_t>(branch.false_hits));
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("branch_hits write");
+        sqlite3_finalize(stmt);
+    }
+
+    if (write_ok) {
+        if (sqlite3_exec(db, "COMMIT;", nullptr, nullptr, nullptr) != SQLITE_OK) {
+            mark_write_error("transaction commit");
+            (void)sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
+        }
+    } else {
+        (void)sqlite3_exec(db, "ROLLBACK;", nullptr, nullptr, nullptr);
+    }
     sqlite3_close(db);
-    return true;
+    return write_ok;
 }
 
 }  // namespace runtime

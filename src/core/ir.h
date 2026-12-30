@@ -263,5 +263,34 @@ coverage_locations_for(const CompileUnit& unit) {
     return locs;
 }
 
+inline std::vector<uint64_t> coverage_branch_ids_for(const CompileUnit& unit) {
+    std::vector<uint64_t> ids;
+    auto top = unit.modules.find(unit.top_module_name);
+    if (top == unit.modules.end()) return ids;
+
+    std::unordered_set<const ir::IRModule*> visited;
+    std::function<void(const ir::Stmt*)> walk_stmt =
+        [&](const ir::Stmt* stmt) {
+        if (!stmt) return;
+        if (stmt->kind == StmtKind::If && stmt->coverage_id != 0)
+            ids.push_back(stmt->coverage_id);
+        if (stmt->kind == StmtKind::If) {
+            walk_stmt(stmt->then_stmt.get());
+            walk_stmt(stmt->else_stmt.get());
+        } else if (stmt->kind == StmtKind::Block) {
+            for (const auto& sub : stmt->sub) walk_stmt(sub.get());
+        }
+    };
+    std::function<void(const ir::IRModule*)> walk_module =
+        [&](const ir::IRModule* mod) {
+        if (!mod || !visited.insert(mod).second) return;
+        for (const auto& block : mod->procedural_blocks)
+            for (const auto& stmt : block.body) walk_stmt(stmt.get());
+        for (const auto& [name, child] : mod->child_modules) walk_module(child);
+    };
+    walk_module(&top->second);
+    return ids;
+}
+
 }  // namespace ir
 }  // namespace devsil

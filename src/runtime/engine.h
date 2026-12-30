@@ -57,7 +57,10 @@ struct SimResult {
         double line_coverage_pct = 0.0;
         double toggle_coverage_pct = 0.0;
         double branch_coverage_pct = 0.0;
+        uint64_t branch_arms_hit = 0;
+        uint64_t branch_arms_total = 0;
     } coverage;
+    bool coverage_data_written = true;
     // T-016: runtime diagnostics flow through the unified funnel — engines
     // emit (DSIM-*/DUVM-*) here instead of printing to std::cerr; the final
     // reporter in main.cpp prints and derives the process exit code.
