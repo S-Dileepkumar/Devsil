@@ -12,6 +12,7 @@ CTestTestfile.cmake
 DartConfiguration.tcl
 Makefile
 !/Makefile
+!example/sanity_checks/Makefile
 Testing/
 .cache_key
 .devsil_cache/
