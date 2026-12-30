@@ -75,13 +75,30 @@ is leftover noise), or any AI stack.
 ```bash
 g++ --version
 cmake --version
+make --version
 python3 --version
 ls third_party/googletest third_party/slang-install
 llvm-config-18 --cmakedir        # if installed
-cmake -S . -B build -DLLVM_DIR="$(llvm-config-18 --cmakedir)"
-cmake --build build -j"$(nproc)"
-ctest --test-dir build --output-on-failure
+make
+make test
 ```
 
 Green ctest + Dependency Status block showing slang/llvm as you expect = prerequisites
 satisfied for the current mission.
+
+## 8. Installing DevSil
+
+From the repository root, build and install the executable to a user-writable
+prefix:
+
+```bash
+make
+make install PREFIX="$HOME/.local"
+"$HOME/.local/bin/DevSil" --help
+```
+
+The default install prefix is `/usr/local`; installing there may require elevated
+permissions. For a direct CMake workflow, configure and build first, then run
+`cmake --install build --prefix "$HOME/.local"`. Slang and LLVM are detected
+automatically at configure time and can be installed separately when their real
+frontend/backend functionality is needed.

@@ -96,7 +96,7 @@ Install Slang (if desired):
 ```bash
 git submodule update --init third_party/slang
 cd third_party/slang
-cmake -B build -DCMAKE_INSTALL_PREFIX=../s lang-install
+cmake -B build -DCMAKE_INSTALL_PREFIX=../slang-install
 cmake --build build && cmake --install build
 ```
 
@@ -122,9 +122,14 @@ make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
 make coverage INPUT=tests/specimens/ff_counter.sv \
   COVERAGE_DB=coverage.db COVERAGE_HTML=coverage.html
 make sim INPUT=rtl/top.sv INCDIRS="rtl/include common/include"
-make axi3-sanity AXI3_DURATION=800 MIN_FUNCTIONAL_COVERAGE=50
+make -C example/sanity_checks help
+make -C example/sanity_checks test DURATION=800
 make install PREFIX="$HOME/.local"
 ```
+
+The root `Makefile` is the general build and simulation template used in this
+guide. The AXI3 example has its own Makefile under `example/sanity_checks/`;
+build DevSil with `make` first, then run the example using the commands above.
 
 `make coverage` runs the native backend and writes an offline HTML report next to
 the SQLite database by default. Set `COVERAGE_HTML` to override its path; pass

@@ -8,7 +8,6 @@ sanity environment for DevSil. It includes:
 - A SystemVerilog/UVM-style VIP package (`uvm/axi3_uvm_pkg.sv`)
 - A main native-simulation testbench (`axi3_sanity_tb.sv`)
 - Source-level covergroup/coverpoint/cross definitions
-- A VCD-derived functional coverage reporter
 - A dedicated Makefile
 
 ## Run
@@ -16,14 +15,16 @@ sanity environment for DevSil. It includes:
 From this directory:
 
 ```sh
+make -C ../.. build
 make help
 make test
 ```
 
-From the repository root, the same example can be run with:
+Or, from the repository root:
 
 ```sh
-make axi3-sanity AXI3_DURATION=800 MIN_FUNCTIONAL_COVERAGE=50
+make
+make -C example/sanity_checks test DURATION=800
 ```
 
 With a custom DevSil binary or simulation duration:
@@ -32,36 +33,16 @@ With a custom DevSil binary or simulation duration:
 make test DEV_SIL=/path/to/DevSil DURATION=800
 ```
 
-Set a measured functional coverage threshold:
-
-```sh
-make test MIN_FUNCTIONAL_COVERAGE=60
-```
-
 ## Artifacts
 
 - `axi3_sanity_tb.vcd`: IEEE 1364 waveform for GTKWave or another VCD viewer
 - `reports/axi3_code_coverage.db`: DevSil SQLite code coverage
 - `reports/axi3_code_coverage.html`: DevSil code/branch/toggle HTML coverage
-- `reports/axi3_functional_coverage.json`: machine-readable measured AXI bins
-- `reports/axi3_functional_coverage.html`: printable functional coverage report
-
-The VCD reporter measures actual AXI handshake observations:
-
-- AW/AR burst type and length
-- Fixed/incrementing/wrapping write/read bursts
-- Address regions
-- WSTRB lane combinations and WLAST
-- BRESP/RRESP response classes
-- RLAST
-- Reset activity
-- Write-length x burst cross
 
 ## Current Limitation
 
 The source-level `covergroup`, `coverpoint`, `cross`, illegal, ignore, and auto
-bins are intentionally included for UVM/VIP realism. DevSil's native runtime
-does not yet sample those constructs, so it does not report them in the code
-coverage HTML. The Python reporter in `scripts/` is the measured functional
-coverage source for this example. It reports only bins observed in the VCD and
-does not fabricate a score for unimplemented covergroups.
+bins are test inputs. DevSil's native runtime does not yet sample those
+constructs, so this example does not produce a functional coverage score or
+report. `make test` checks only the waveform and coverage artifacts emitted by
+DevSil itself; it does not infer or synthesize coverage from VCD data.

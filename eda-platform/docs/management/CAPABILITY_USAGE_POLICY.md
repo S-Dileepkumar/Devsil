@@ -186,5 +186,24 @@
 - **Skills/agents/plugins**: none applicable or used.
 - **Tools**: `apply_patch`, GNU Make help/dry-runs, Python syntax execution, synthetic VCD reporter exercise.
 - **Outcome**: Added `example/sanity_checks/` with AXI3 slave/UVM-style VIP sources,
-  an offline VCD-derived functional coverage reporter, dedicated Makefile, and root
-  `make axi3-sanity` integration.
+  an offline VCD-derived functional coverage reporter and a dedicated Makefile.
+
+### Minor: AXI3 Native-Coverage Test Correction (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch`, GNU Make help/dry-runs, `rg`, and `git diff --check`.
+- **Outcome**: Removed the external VCD-derived coverage implementation; the AXI3
+  example now checks only coverage and waveform artifacts produced by DevSil and
+  documents that native covergroup sampling is not yet supported.
+
+### Minor: AXI3 Makefile Separation (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch`, GNU Make help/dry-runs, and `git diff --check`.
+- **Outcome**: Kept the root Makefile generic for the user guide and made the
+  example's own Makefile the documented entry point for AXI3 runs.
+
+### Minor: Installation Documentation Refresh (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `apply_patch`, GNU Make dry-run, and documentation consistency searches.
+- **Outcome**: Updated install instructions to use the current Makefile/CMake flows,
+  clarified optional dependencies and user-local install paths, and corrected the
+  Slang install-prefix example.

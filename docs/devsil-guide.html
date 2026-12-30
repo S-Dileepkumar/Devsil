@@ -219,19 +219,27 @@ cmake --build build --parallel
                     </tbody>
                 </table>
                 <p>Configure and build from the repository root:</p>
-                <pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel</code></pre>
+                <pre><code>make
+make test</code></pre>
                 <p>CMake reports whether Slang and LLVM were found and selects real or stub
                 adapters accordingly. To run the test suite:</p>
                 <pre><code>ctest --test-dir build --output-on-failure</code></pre>
 
                 <h3 id="cmake-installation">CMake Installation</h3>
                 <p>The project installs the <code>DevSil</code> executable to the
-                <code>bin</code> directory of the selected prefix:</p>
+                <code>bin</code> directory of the selected prefix. Use the root
+                Makefile to build and install:</p>
+                <pre><code>make
+make install PREFIX="$HOME/.local"
+"$HOME/.local/bin/DevSil" --help</code></pre>
+                <p>To install an already configured CMake build directly:</p>
                 <pre><code>cmake --install build --prefix "$HOME/.local"
-"$HOME/.local/bin/DevSil" --sim native tests/specimens/adder.sv</code></pre>
-                <p>Alternatively, use the repository's root Makefile:
-                <code>make install PREFIX="$HOME/.local"</code>.</p>
+"$HOME/.local/bin/DevSil" --help</code></pre>
+                <p>On systems where <code>~/.local/bin</code> is not on
+                <code>PATH</code>, add it to your shell's path or invoke DevSil by its
+                full path as shown above. Slang and LLVM are detected at configure
+                time and are optional for the fallback build; install them when their
+                real frontend/backend functionality is needed.</p>
                 <table>
                     <thead><tr><th>CMake setting</th><th>Default</th><th>Effect</th></tr></thead>
                     <tbody>
@@ -461,16 +469,20 @@ rtl/top.sv
                 Variables are optional unless a selected integration needs them.</p>
 
                 <h3 id="make-variables">Make Variables</h3>
-                <p>The repository includes a root <code>Makefile</code> as a user-facing
-                wrapper around CMake. Run <code>make help</code> for targets. With no
+                <p>The repository includes a root <code>Makefile</code> as a general
+                build and simulation template wrapping CMake. Run <code>make help</code>
+                for targets. With no
                 target, <code>make</code> configures and builds DevSil.</p>
                 <pre><code>make
 make test
 make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
                 make coverage INPUT=tests/specimens/ff_counter.sv
                 make sim INPUT=rtl/top.sv INCDIRS="rtl/include common/include"
-                make axi3-sanity AXI3_DURATION=800 MIN_FUNCTIONAL_COVERAGE=50
+                make -C example/sanity_checks help
+                make -C example/sanity_checks test DURATION=800
 make install PREFIX="$HOME/.local"</code></pre>
+                <p>The AXI3 sanity example has a separate Makefile. Build DevSil with
+                the root Makefile first, then use the example Makefile directly.</p>
                 <table>
                     <thead><tr><th>Make variable</th><th>Default</th><th>Purpose</th></tr></thead>
                     <tbody>

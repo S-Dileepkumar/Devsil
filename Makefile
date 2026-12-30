@@ -26,8 +26,6 @@ ARGS ?=
 INCDIRS ?=
 COVERAGE_DB ?= coverage.db
 COVERAGE_HTML ?=
-AXI3_DURATION ?= 400
-MIN_FUNCTIONAL_COVERAGE ?= 0
 
 # Reusable CLI arguments assembled from the include and coverage settings above.
 INCLUDE_FLAGS = $(foreach dir,$(INCDIRS),-I "$(dir)")
@@ -35,7 +33,7 @@ COVERAGE_FLAGS = --sim native --coverage --coverage-output "$(COVERAGE_DB)" \
 	$(if $(strip $(COVERAGE_HTML)),--coverage-html "$(COVERAGE_HTML)")
 
 # Tell make these are actions, not files to create.
-.PHONY: all help configure build test install clean run sim coverage axi3-sanity
+.PHONY: all help configure build test install clean run sim coverage
 
 # Default action: configure and build the project.
 all: build
@@ -51,12 +49,10 @@ help:
 		'  make run INPUT=... Build and run DevSil with ARGS' \
 		'  make sim INPUT=... Build and simulate with SIM (default: native)' \
 		'  make coverage INPUT=... Run native simulation and write HTML coverage' \
-		'  make axi3-sanity   Run the AXI3 VIP sanity example and reports' \
 		'  make clean         Remove generated build products' \
 		'' \
 		'Variables: BUILD_DIR, BUILD_TYPE, JOBS, PREFIX, CMAKE_ARGS, SIM, INPUT, INCDIRS, ARGS,' \
-		'           COVERAGE_DB (default: coverage.db), COVERAGE_HTML (optional override),' \
-		'           AXI3_DURATION (default: 400), MIN_FUNCTIONAL_COVERAGE (default: 0)'
+		'           COVERAGE_DB (default: coverage.db), COVERAGE_HTML (optional override)'
 
 # Configure CMake and report clearly when the required tool is missing.
 configure:
@@ -108,10 +104,3 @@ coverage:
 	@test -n "$(INPUT)" || { printf 'Set INPUT to one or more RTL source files.\n' >&2; exit 2; }
 	+$(MAKE) build
 	"$(BUILD_DIR)/src/DevSil" $(INPUT) $(INCLUDE_FLAGS) $(COVERAGE_FLAGS) $(ARGS)
-
-# Build DevSil, then run the complete AXI3 protocol VIP sanity environment.
-axi3-sanity: build
-	+$(MAKE) -C example/sanity_checks test \
-		DEV_SIL=../../$(BUILD_DIR)/src/DevSil \
-		DURATION="$(AXI3_DURATION)" \
-		MIN_FUNCTIONAL_COVERAGE="$(MIN_FUNCTIONAL_COVERAGE)"

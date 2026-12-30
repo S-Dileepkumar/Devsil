@@ -1,7 +1,7 @@
 // Clean-room, source-level AXI3/UVM-style VIP package for the sanity example.
 // The package is intentionally self-contained and Apache-2.0 compatible.
-// DevSil's current native runtime does not sample SystemVerilog covergroups;
-// the VCD functional reporter in scripts/ produces measured bins instead.
+// Covergroups are inputs for testing DevSil's native support; the current
+// runtime does not yet sample them.
 
 package axi3_vip_pkg;
 

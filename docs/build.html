@@ -104,13 +104,23 @@
 
     <div class="section">
         <h2>Quick Start</h2>
-        <pre class="code-block">sudo apt-get install -y cmake build-essential libssl-dev zlib1g-dev llvm-18-dev verilator
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR=/usr/lib/llvm-18/cmake
-cmake --build build -j$(nproc)
-DEV_SIL_VERILATOR_ROOT=/usr ctest --test-dir build --output-on-failure -j$(nproc)</pre>
+        <p>Install CMake (3.22 or newer), a C++20 compiler, and GNU Make using your
+           operating system's package manager. Then build, test, and optionally install:</p>
+        <pre class="code-block">make help
+make
+make test
+make install PREFIX="$HOME/.local"
+"$HOME/.local/bin/DevSil" --help</pre>
+        <p>To configure and install with CMake directly:</p>
+        <pre class="code-block">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$HOME/.local"</pre>
         <p style="margin-top:0.75rem;color:#475569">
-            GitHub Actions runs both stub and <code>llvm-18-dev</code> + <code>verilator</code> jobs (<code>.github/workflows/ci.yml</code>),
-            and pushing a <code>v*</code> tag runs <code>.github/workflows/release.yml</code> to publish the Linux archive on 100% CTest pass.
+            CMake detects Slang and LLVM at configure time. Builds can use fallback
+            adapters when they are absent; install them when you need the real
+            SystemVerilog frontend or LLVM backend. Verilator is optional and runs
+            only as an external process.
         </p>
     </div>
 
@@ -140,10 +150,12 @@ DEV_SIL_VERILATOR_ROOT=/usr ctest --test-dir build --output-on-failure -j$(nproc
                 <th>License</th>
                 <th>Required</th>
             </tr>
-            <tr><td>Slang</td><td>vcpkg: slang:x64-linux</td><td>Apache 2.0</td><td class="dep-required">Yes</td></tr>
-            <tr><td>LLVM</td><td>vcpkg: llvm or apt: llvm-dev</td><td>Apache 2.0</td><td class="dep-required">Yes</td></tr>
-            <tr><td>GoogleTest</td><td>third_party/googletest</td><td>BSD-3-Clause</td><td class="dep-required">Yes (vendored)</td></tr>
-            <tr><td>Verilator</td><td>/tools/verilator/5.050/bin</td><td>GPLv2</td><td class="dep-optional">No (external only)</td></tr>
+            <tr><td>CMake</td><td>3.22 or newer</td><td>BSD-3-Clause</td><td class="dep-required">Yes</td></tr>
+            <tr><td>C++20 compiler and Make</td><td>GCC 11+ or Clang 14+; GNU Make</td><td>Varies</td><td class="dep-required">Yes</td></tr>
+            <tr><td>Slang</td><td>Detected by CMake; optional</td><td>Apache 2.0</td><td class="dep-optional">No (real HDL parsing)</td></tr>
+            <tr><td>LLVM</td><td>Detected by CMake; optional</td><td>Apache 2.0</td><td class="dep-optional">No (compiled backend)</td></tr>
+            <tr><td>GoogleTest</td><td>third_party/googletest</td><td>BSD-3-Clause</td><td class="dep-required">Vendored for tests</td></tr>
+            <tr><td>Verilator</td><td>External executable</td><td>GPLv2</td><td class="dep-optional">No (external only)</td></tr>
         </table>
     </div>
 
@@ -189,18 +201,14 @@ graph LR
 
     <div class="section">
         <h2>Installation Layout</h2>
-        <pre class="code-block">/devils_cage/
-├── build/
-│   ├── devsil (executable)
-│   └── lib/
-│       └── (generated .so files)
-├── third_party/
-│   ├── slang-install/
-│   └── googletest/
-├── eda-platform/
-│   └── docs/
-└── logs/
-    └── execution_trace.log</pre>
+        <p>The install target places the executable under the selected prefix:</p>
+        <pre class="code-block">$HOME/.local/
+└── bin/
+    └── DevSil</pre>
+        <p>By default, the prefix is <code>/usr/local</code>. Use
+           <code>PREFIX="$HOME/.local"</code> with <code>make install</code>, or
+           <code>--prefix "$HOME/.local"</code> with <code>cmake --install</code>
+           for a user-local install.</p>
     </div>
 
     <div class="footer">
