@@ -44,7 +44,7 @@ jobs:
 
       - name: Build DevSil
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=TRUE
           cmake --build build --target DevSil -j"$(nproc)"
 
       - name: Run Open-Source Compliance Scorecard

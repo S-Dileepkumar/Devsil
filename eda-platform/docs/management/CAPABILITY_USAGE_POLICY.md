@@ -218,4 +218,6 @@
   exposed a unit test that enabled branch reporting without enabling coverage;
   corrected its SimConfig to match the CLI behavior. The Slang-only job also
   disabled opportunistic LLVM discovery after the runner picked up an incompatible
-  system LLVM version instead of using the dedicated LLVM 18 job.
+  system LLVM version instead of using the dedicated LLVM 18 job; all three CI
+  jobs passed after these fixes. Applied the same isolation to the nightly
+  compliance workflow, which also builds with Slang but has no LLVM requirement.
