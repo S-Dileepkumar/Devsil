@@ -210,8 +210,10 @@
 
 ### Minor: GitHub Actions CI Recovery (Dec 30, 2026)
 - **Skills/agents/plugins**: none applicable or used.
-- **Tools**: `gh` run/job/log inspection, C++ syntax check, and `git diff --check`.
+- **Tools**: `gh` run/job/log inspection, C++ syntax checks, and `git diff --check`.
 - **Outcome**: Removed the obsolete VerilatedContext trace call that broke the
   Verilator tests and enabled manual dispatch of CI. Recent pushes were marked
   `action_required` with zero jobs, indicating a repository-level workflow gate
-  that cannot be corrected in the workflow file.
+  that cannot be corrected in the workflow file. The first dispatched run then
+  exposed a unit test that enabled branch reporting without enabling coverage;
+  corrected its SimConfig to match the CLI behavior.

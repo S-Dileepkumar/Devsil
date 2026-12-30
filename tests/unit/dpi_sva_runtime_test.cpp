@@ -157,6 +157,7 @@ TEST(DpiSvaRuntimeTest, NoAssertAndNoStopFailAndBranchCoverage) {
         runtime::SimConfig cfg;
         cfg.top_module = "sva_top";
         cfg.sim_duration_ns = 10;
+        cfg.coverage_enabled = true;
         cfg.coverage_branch = true;
         auto res = sim->run(cfg);
 
