@@ -42,6 +42,7 @@ all: build
 help:
 	@printf '%s\n' \
 		'DevSil Make targets:' \
+		'  Linux prerequisites: CMake >= 3.22, C++20 compiler, Make, Git, Python 3' \
 		'  make [build]       Configure and build DevSil (default)' \
 		'  make configure     Configure the CMake build directory' \
 		'  make test          Build and run the CTest suite' \

@@ -104,8 +104,39 @@
 
     <div class="section">
         <h2>Quick Start</h2>
-        <p>Install CMake (3.22 or newer), a C++20 compiler, and GNU Make using your
-           operating system's package manager. Then build, test, and optionally install:</p>
+        <p>Install CMake (3.22 or newer), a C++20 compiler, GNU Make, Git, and Python 3
+           using your Linux distribution's package manager.</p>
+        <pre class="code-block"># Debian/Ubuntu
+sudo apt-get update
+sudo apt-get install -y build-essential cmake ninja-build git python3 libssl-dev
+
+# Fedora/RHEL-family
+sudo dnf install -y gcc-c++ cmake ninja-build make git python3 openssl-devel
+
+# Arch Linux
+sudo pacman -S --needed base-devel cmake ninja git python openssl</pre>
+        <p>Then confirm the tools and build, test, and optionally install:</p>
+        <pre class="code-block">cmake --version
+c++ --version
+make --version
+git --version
+
+make help
+make
+make test
+make install PREFIX="$HOME/.local"
+"$HOME/.local/bin/DevSil" --help</pre>
+        <p style="margin-top:0.75rem;color:#475569">
+            DevSil does not install missing system packages automatically. Slang and LLVM
+            are optional build integrations: CMake reports stub fallbacks when they are
+            absent. Verilator is external to the DevSil binary and optional.
+        </p>
+        <p>Alternative direct CMake build and install flow:</p>
+        <pre class="code-block">cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$HOME/.local"</pre>
+        <p>The legacy quick commands are also retained below:</p>
         <pre class="code-block">make help
 make
 make test

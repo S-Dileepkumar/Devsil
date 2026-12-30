@@ -86,26 +86,92 @@ src/
 |------------|-----------|-------|
 | CMake ≥ 3.22 | ✅ Yes | Build system |
 | C++20 toolchain (gcc ≥ 11, clang ≥ 14) | ✅ Yes | Compile |
-| Slang (installed to `third_party/slang-install/`) | ⚠️ Optional | Falls back to stub if absent; **recommended** |
-| LLVM (via `find_package(LLVM)`) | ⚠️ Optional | Falls back to stub emitter; enables `-O2` JIT-like paths later |
+| GNU Make or Ninja | ✅ Yes | Build driver |
+| Git | ✅ Yes | Clone dependencies and this repository |
+| Slang (installed to `third_party/slang-install/`) | ⚠️ Optional | Falls back to stub if absent; **recommended** for real HDL parsing |
+| LLVM development package | ⚠️ Optional | Falls back to stub emitter; enables the compiled backend |
 | Verilator ≥ 4.x | ⚠️ Optional | Enables `--sim verilator` mode |
 | googletest (vendored at `third_party/googletest/`) | ✅ For tests | Included in repo |
 
-Install Slang (if desired):
+#### Linux package setup
+
+For Debian/Ubuntu:
 
 ```bash
-git submodule update --init third_party/slang
-cd third_party/slang
-cmake -B build -DCMAKE_INSTALL_PREFIX=../slang-install
-cmake --build build && cmake --install build
+sudo apt-get update
+sudo apt-get install -y build-essential cmake ninja-build git python3
 ```
 
-Install LLVM (if desired):
+For Fedora/RHEL-family distributions:
 
 ```bash
-apt install llvm-dev llvm clang-devel   # Debian/Ubuntu
-# or: vcpkg install llvm:x64-linux
+sudo dnf install -y gcc-c++ cmake ninja-build make git python3 openssl-devel
 ```
+
+For Arch Linux:
+
+```bash
+sudo pacman -S --needed base-devel cmake ninja git python openssl
+```
+
+Confirm the required tools are available:
+
+```bash
+cmake --version
+c++ --version
+make --version
+git --version
+python3 --version
+```
+
+DevSil does not install missing system packages. Run the commands for your
+distribution explicitly, then retry the build.
+
+#### Optional Slang frontend
+
+Slang is not vendored by default. If the repository contains no
+`third_party/slang/` source directory, clone and install Slang into the prefix
+that CMake already searches:
+
+```bash
+git clone --depth 1 https://github.com/chipsalliance/slang.git third_party/slang
+cmake -S third_party/slang -B third_party/slang/build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$PWD/third_party/slang-install"
+cmake --build third_party/slang/build --parallel
+cmake --install third_party/slang/build
+```
+
+The build falls back to `stub_frontend.cc` when Slang is unavailable.
+
+#### Optional LLVM backend
+
+Debian/Ubuntu packages (distribution version names vary):
+
+```bash
+sudo apt-get install -y libllvm-dev llvm-dev
+```
+
+Fedora/RHEL-family:
+
+```bash
+sudo dnf install -y llvm-devel
+```
+
+Arch Linux:
+
+```bash
+sudo pacman -S --needed llvm
+```
+
+Then configure explicitly if CMake cannot find LLVM:
+
+```bash
+llvm-config --cmakedir
+make CMAKE_ARGS="-DLLVM_DIR=$(llvm-config --cmakedir)"
+```
+
+The build falls back to `stub_backend.cc` when LLVM is unavailable.
 
 ### Build
 
@@ -245,16 +311,15 @@ DevSil can also delegate simulation to **Verilator** as an external process. Thi
 #### Prerequisites
 
 ```bash
-# Install Verilator (Debian/Ubuntu)
-sudo apt install verilator
+# Debian/Ubuntu
+sudo apt-get update
+sudo apt-get install -y verilator
 
-# Or build from source (recommended for latest features)
-git clone https://github.com/verilator/verilator.git
-cd verilator && git checkout ****
-git submodule update --init --depth=1
-./configure.sh
-make -j$(nproc)
-sudo make install
+# Fedora/RHEL-family
+sudo dnf install -y verilator
+
+# Arch Linux
+sudo pacman -S --needed verilator
 ```
 
 Verify installation:

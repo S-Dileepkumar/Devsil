@@ -219,11 +219,23 @@ cmake --build build --parallel
                     </tbody>
                 </table>
                 <p>Configure and build from the repository root:</p>
+                <p>On Debian/Ubuntu, install the Linux build tools with:</p>
+                <pre><code>sudo apt-get update
+sudo apt-get install -y build-essential cmake ninja-build git python3 libssl-dev</code></pre>
+                <p>Fedora/RHEL-family:</p>
+                <pre><code>sudo dnf install -y gcc-c++ cmake ninja-build make git python3 openssl-devel</code></pre>
+                <p>Arch Linux:</p>
+                <pre><code>sudo pacman -S --needed base-devel cmake ninja git python openssl</code></pre>
+                <p>Verify CMake and the C++20 compiler, then configure/build:</p>
                 <pre><code>make
 make test</code></pre>
                 <p>CMake reports whether Slang and LLVM were found and selects real or stub
                 adapters accordingly. To run the test suite:</p>
                 <pre><code>ctest --test-dir build --output-on-failure</code></pre>
+                <p>Optional Debian/Ubuntu packages for the real integrations:</p>
+                <pre><code># Slang: build and install from source as shown in the root README
+sudo apt-get install -y libllvm-dev llvm-dev  # LLVM backend
+sudo apt-get install -y verilator              # External parity backend</code></pre>
 
                 <h3 id="cmake-installation">CMake Installation</h3>
                 <p>The project installs the <code>DevSil</code> executable to the

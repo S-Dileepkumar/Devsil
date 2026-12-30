@@ -245,3 +245,11 @@
   Slang v12.2 on cache miss, build DevSil, run AXI3 sanity, and upload logs and generated
   wave/coverage files from `logs_basement/axi3_sanity/`. Local YAML parsing passed; the workflow
   itself cannot run until pushed to GitHub. `actionlint` and local CMake/DevSil are unavailable.
+
+### Minor: Linux Installation Documentation Refresh (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or available for documentation-only work.
+- **Tools**: repository reads, `apply_patch`, `bash -n`, GNU Make help checks,
+  `rg`, and `git diff --check`.
+- **Outcome**: Added Linux package setup and direct build/install verification
+  instructions across the README and HTML/Markdown guides; updated `scripts/build.sh`
+  to report missing tools and avoid implicit dependency installation.

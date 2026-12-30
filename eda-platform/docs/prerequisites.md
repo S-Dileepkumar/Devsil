@@ -27,6 +27,23 @@ is leftover noise), or any AI stack.
 | OpenSSL dev | required for T-008 smart-rebuild cache (SHA-256); **optional** — builds in stub mode without it | check | `find_package(OpenSSL)` result on CMake configure |
 | Python 3 | for `tests/tools/regress.py` | installed | `python3 --version` |
 
+Linux package-manager setup:
+
+```bash
+# Debian/Ubuntu
+sudo apt-get update
+sudo apt-get install -y build-essential cmake ninja-build git python3 libssl-dev
+
+# Fedora/RHEL-family
+sudo dnf install -y gcc-c++ cmake ninja-build make git python3 openssl-devel
+
+# Arch Linux
+sudo pacman -S --needed base-devel cmake ninja git python openssl
+```
+
+DevSil does not install these packages automatically. Report a missing command
+before building instead of assuming it is available.
+
 ## 3. Optional dependency A — Slang frontend (Apache 2.0)
 
 - Real adapter: `src/frontend/slang_adapter.cc` + **Slang library**.
@@ -92,6 +109,8 @@ From the repository root, build and install the executable to a user-writable
 prefix:
 
 ```bash
+cmake --version
+c++ --version
 make
 make install PREFIX="$HOME/.local"
 "$HOME/.local/bin/DevSil" --help

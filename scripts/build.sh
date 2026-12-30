@@ -12,26 +12,41 @@ echo "=== DevSil Build System ==="
 echo "Mode: $MODE"
 echo "Repository: $REPO_DIR"
 
-# Install vcpkg if not present
-if [ ! -d "$REPO_DIR/.vcpkg" ]; then
-    echo "Installing vcpkg..."
-    git clone https://github.com/microsoft/vcpkg.git "$REPO_DIR/.vcpkg"
-    "$REPO_DIR/.vcpkg/bootstrap-vcpkg.sh"
+if [ "$MODE" != "debug" ] && [ "$MODE" != "release" ] && [ "$MODE" != "perf" ]; then
+    echo "Usage: $0 [debug|release|perf]" >&2
+    exit 2
 fi
 
-# Bootstrap toolchain
-export VCPKG_ROOT="$REPO_DIR/.vcpkg"
-"$VCPKG_ROOT/vcpkg" integrate install
+for tool in cmake make git python3; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Missing required tool: $tool" >&2
+        echo "Install CMake 3.22+, a C++20 compiler, and GNU Make for your Linux distribution." >&2
+        exit 127
+    fi
+done
+
+if ! command -v c++ >/dev/null 2>&1 &&
+   ! command -v g++ >/dev/null 2>&1 &&
+   ! command -v clang++ >/dev/null 2>&1; then
+    echo "Missing required tool: C++20 compiler (g++ or clang++)" >&2
+    exit 127
+fi
+
+# vcpkg is optional. If VCPKG_ROOT is set, use its CMake toolchain file.
+CMAKE_ARGS=()
+if [ -n "${VCPKG_ROOT:-}" ] && [ -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
+    CMAKE_ARGS+=("-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake")
+fi
 
 # Configure CMake
 echo "Configuring CMake..."
-mkdir -p build
-cd build
-cmake .. -DCMAKE_BUILD_TYPE="$MODE" -DVCPKG_TARGET_TRIPLET=x64-linux
+cmake -S "$REPO_DIR" -B "$REPO_DIR/build" \
+    -DCMAKE_BUILD_TYPE="$MODE" \
+    "${CMAKE_ARGS[@]}"
 
 # Build
 echo "Building..."
-cmake --build . --config "$MODE" -j$(nproc)
+cmake --build "$REPO_DIR/build" --parallel "$(nproc)"
 
 echo "=== Build Complete ==="
-echo "Artifacts in: $(pwd)/$MODE/"
+echo "Artifacts in: $REPO_DIR/build/src/"
