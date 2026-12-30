@@ -207,3 +207,11 @@
 - **Outcome**: Updated install instructions to use the current Makefile/CMake flows,
   clarified optional dependencies and user-local install paths, and corrected the
   Slang install-prefix example.
+
+### Minor: GitHub Actions CI Recovery (Dec 30, 2026)
+- **Skills/agents/plugins**: none applicable or used.
+- **Tools**: `gh` run/job/log inspection, C++ syntax check, and `git diff --check`.
+- **Outcome**: Removed the obsolete VerilatedContext trace call that broke the
+  Verilator tests and enabled manual dispatch of CI. Recent pushes were marked
+  `action_required` with zero jobs, indicating a repository-level workflow gate
+  that cannot be corrected in the workflow file.

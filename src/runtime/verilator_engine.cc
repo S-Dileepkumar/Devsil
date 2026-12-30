@@ -195,7 +195,6 @@ public:
            << "    ctx->commandArgs(argc, argv);\n"
            << "    auto* top = new V" << config.top_module << "(ctx);\n"
            << "    auto* tfp = new VerilatedVcdC;\n"
-           << "    ctx->trace(tfp, 99);\n"
            << "    top->trace(tfp, 99);\n"
            << "    tfp->open(\"" << vcd_path << "\");\n"
            << "    for (uint64_t t = 0; t < " << cycles << "; t++) {\n"
