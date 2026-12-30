@@ -182,11 +182,25 @@ struct IRModule {
     IRModule& operator=(const IRModule&) = delete;
 };
 
+// T-046: Extracted SystemVerilog OOP / UVM class metadata (additive IR)
+struct ClassDef {
+    std::string name;
+    std::string base_name;
+    std::string package_name;
+    std::vector<std::string> fields;
+    std::vector<std::string> methods;
+    bool is_uvm_component = false;
+    bool is_uvm_test = false;
+    bool is_uvm_sequence = false;
+};
+
 struct CompileUnit {
     std::string id;                           // content-addressed hash
     std::unordered_map<std::string, IRModule> modules;   // name → module
     std::string top_module_name;
     std::vector<Diagnostic> diagnostics;
+    std::vector<ClassDef> classes;            // T-046: SV/UVM classes from Slang AST
+    bool has_run_test = false;                // T-046: true when TB calls run_test()
 };
 
 using ModuleVisitor = std::function<void(const IRModule&)>;

@@ -7,6 +7,7 @@
 #include "slang/ast/Statement.h"
 #include "slang/ast/Expression.h"
 #include "slang/ast/types/AllTypes.h"
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/ast/symbols/BlockSymbols.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
@@ -140,6 +141,9 @@ public:
             unit.top_module_name = std::string(
                 root.topInstances[0]->getDefinition().name);
 
+        // T-046: Extract SV OOP / UVM classes and detect run_test() calls from Slang AST
+        extractUserClassesAndUvm(root, unit);
+
         return unit;
     }
 
@@ -213,6 +217,73 @@ private:
 
     // T-008: Store compilation for dependency analysis (RAII - owns via unique_ptr)
     std::unique_ptr<slang::ast::Compilation> compilation_;
+
+    // T-046: Extract user SystemVerilog OOP / UVM ClassType symbols from Slang AST
+    // into ir::CompileUnit::classes and detect run_test() invocations.
+    void extractUserClassesAndUvm(const slang::ast::RootSymbol& root,
+                                  ir::CompileUnit& unit) {
+        std::unordered_set<std::string> seen;
+
+        auto extract_from_scope = [&](const slang::ast::Scope& scope,
+                                      const std::string& pkg_name) {
+            for (const auto& sym : scope.members()) {
+                if (sym.kind != slang::ast::SymbolKind::ClassType) continue;
+                const auto& cls = sym.as<slang::ast::ClassType>();
+                const std::string cls_name(cls.name);
+                if (cls_name.empty() || !seen.insert(pkg_name + "::" + cls_name).second) {
+                    continue;
+                }
+                ir::ClassDef cd;
+                cd.name = cls_name;
+                cd.package_name = pkg_name;
+                if (const auto* base = cls.getBaseClass()) {
+                    if (const auto* bt = base->as_if<slang::ast::ClassType>()) {
+                        cd.base_name = std::string(bt->name);
+                    }
+                }
+                // Walk inheritance chain to classify UVM role
+                const slang::ast::Type* cur = &cls;
+                for (int depth = 0; cur && depth < 16; ++depth) {
+                    const auto* ct = cur->as_if<slang::ast::ClassType>();
+                    if (!ct) break;
+                    const std::string_view n = ct->name;
+                    if (n == "uvm_test") cd.is_uvm_test = true;
+                    if (n == "uvm_component") cd.is_uvm_component = true;
+                    if (n == "uvm_sequence_base" || n == "uvm_sequence") cd.is_uvm_sequence = true;
+                    cur = ct->getBaseClass();
+                }
+                for (const auto& m : cls.members()) {
+                    if (m.kind == slang::ast::SymbolKind::ClassProperty) {
+                        cd.fields.emplace_back(m.name);
+                    } else if (m.kind == slang::ast::SymbolKind::Subroutine) {
+                        cd.methods.emplace_back(m.name);
+                    }
+                }
+                unit.classes.push_back(std::move(cd));
+            }
+        };
+
+        for (const auto* pkg : compilation_->getPackages()) {
+            if (!pkg) continue;
+            const std::string pname(pkg->name);
+            if (pname == "std" || pname == "uvm_pkg") continue;
+            extract_from_scope(*pkg, pname);
+        }
+        for (const auto* cu : root.compilationUnits) {
+            if (!cu) continue;
+            extract_from_scope(*cu, "");
+        }
+
+        // Detect run_test() in top instance source text via Slang syntax tree
+        for (const auto* top : root.topInstances) {
+            if (!top) continue;
+            if (const auto* syntax = top->getDefinition().getSyntax()) {
+                if (syntax->toString().find("run_test") != std::string::npos) {
+                    unit.has_run_test = true;
+                }
+            }
+        }
+    }
 
     // Recursively fill a module from an instance body and link child_modules.
     // (unordered_map: node pointers stay valid on insert, so IRModule* links

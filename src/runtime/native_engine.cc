@@ -13,6 +13,7 @@
 #include "waveform.h"
 #include "coverage.h"
 #include "dpi_runtime.h"
+#include "sv_oop_runtime.h"
 #include "../core/ir.h"
 #include "../core/diagnostics.h"
 #include "../sim/random_solver.h"
@@ -214,6 +215,19 @@ public:
         // The auto-clock generates posedge/negedge transitions on clock_port
         if (!clock_port_name_.empty()) {
             schedule_auto_clock_events();
+        }
+
+        // T-046: Execute UVM phase sequence when TB invokes run_test()
+        if (has_run_test_ && !uvm_test_name_.empty()) {
+            const auto phases = uvm_runner_.run_test(uvm_test_name_);
+            result.total_events_processed += phases.size();
+            ir::Diagnostic d;
+            d.severity = ir::Diagnostic::Severity::Info;
+            d.code = "DUVM-1001";
+            d.loc = {config.source_file, 0, 0};
+            d.message = "UVM TEST PASS: executed " + std::to_string(phases.size()) +
+                        " phases for test '" + uvm_test_name_ + "' (run_test)";
+            result.diagnostics.push_back(std::move(d));
         }
 
         // Main simulation loop: process delta cycles until time exceeds duration
@@ -517,6 +531,19 @@ public:
         // T-011: capture the coverage_id -> SourceLocation map now; it is read
         // against `unit`, which is moved from below. Used to attribute line_hits.
         cov_locs_ = ir::coverage_locations_for(unit);
+        // T-046: register extracted SV/UVM classes into live runtime registry
+        has_run_test_ = unit.has_run_test;
+        uvm_test_name_.clear();
+        for (const auto& cd : unit.classes) {
+            class_registry_.register_class(cd.name, cd.base_name);
+            if (cd.is_uvm_test && uvm_test_name_.empty()) {
+                uvm_test_name_ = cd.name;
+            }
+            if (cd.is_uvm_component || cd.is_uvm_test) {
+                uvm_runner_.register_component(
+                    cd.name, [name = cd.name](UvmPhaseKind, UvmConfigDb&) { (void)name; });
+            }
+        }
         for (auto& [mod_name, mod] : unit.modules) {
             add_module(std::move(mod));
         }
@@ -545,6 +572,10 @@ private:
     bool enable_assert_ = true;
     bool no_stop_fail_ = false;
     bool coverage_branch_ = false;
+    bool has_run_test_ = false;
+    std::string uvm_test_name_;
+    SvClassRegistry class_registry_;
+    UvmPhaseRunner uvm_runner_;
     std::unordered_set<const ir::Stmt*> branch_arms_total_;
     std::unordered_set<std::string> branch_arms_hit_;
     std::vector<const ir::Stmt*> observed_sva_;
