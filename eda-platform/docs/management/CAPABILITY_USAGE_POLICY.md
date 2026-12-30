@@ -222,4 +222,6 @@
   jobs passed after these fixes. Applied the same isolation to the nightly
   compliance workflow, which also builds with Slang but has no LLVM requirement.
   Upgraded checkout/cache actions to their verified Node 24 v5 releases to clear
-  runner deprecation warnings.
+  runner deprecation warnings. A later image update exposed incompatible LLVM
+  in the fallback job, so that job now explicitly disables both optional
+  integrations and leaves their checks to the dedicated matrix jobs.

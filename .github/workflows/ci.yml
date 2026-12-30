@@ -25,7 +25,10 @@ jobs:
             verilator
 
       - name: Configure CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_DISABLE_FIND_PACKAGE_slang=TRUE \
+          -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=TRUE
 
       - name: Build
         run: cmake --build build -j"$(nproc)"
