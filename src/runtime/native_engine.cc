@@ -124,8 +124,6 @@ public:
         enable_assert_ = config.enable_assert;
         no_stop_fail_ = config.no_stop_fail;
         coverage_branch_ = config.coverage_branch;
-        branch_arms_hit_.clear();
-        branch_arms_total_.clear();
 
         // T-011: build the coverage DB up-front so early-exit paths still flush.
         coverage_.reset();
@@ -138,7 +136,19 @@ public:
             }
             coverage_ = std::make_unique<CoverageDatabase>(std::move(ccfg));
             coverage_->set_location_map(cov_locs_);
+            if (coverage_branch_) coverage_->set_branch_ids(cov_branch_ids_);
         }
+
+        auto update_branch_coverage = [this, &result]() {
+            if (!coverage_branch_ || !coverage_) return;
+            result.coverage.branch_arms_hit = coverage_->branch_arms_hit_count();
+            result.coverage.branch_arms_total = coverage_->branch_arms_total_count();
+            if (result.coverage.branch_arms_total > 0) {
+                result.coverage.branch_coverage_pct =
+                    (100.0 * result.coverage.branch_arms_hit) /
+                    result.coverage.branch_arms_total;
+            }
+        };
 
         if (wave_writer_ && !config.source_file.empty()) {
             const std::string ext = wave_writer_->supports_fst() ? ".fst" : ".vcd";
@@ -257,8 +267,10 @@ public:
                 result.diagnostics.push_back(std::move(d));
                 result.status = SimResult::Status::InfiniteLoop;
                 if (wave_writer_) wave_writer_->close();
+                update_branch_coverage();
                 if (coverage_) {
                     if (!coverage_->write_db()) {
+                        result.coverage_data_written = false;
                         result.status = SimResult::Status::Error;
                     }
                 }
@@ -269,14 +281,11 @@ public:
             uint64_t next_time = peek_next_event_time();
             if (next_time == UINT64_MAX || next_time > sim_duration_ns_) {
                 result.final_time_ns = current_time;
-                if (coverage_branch_ && !branch_arms_total_.empty()) {
-                    const double total_arms = static_cast<double>(branch_arms_total_.size() * 2);
-                    result.coverage.branch_coverage_pct =
-                        (static_cast<double>(branch_arms_hit_.size()) * 100.0) / total_arms;
-                }
                 if (wave_writer_) wave_writer_->close();
+                update_branch_coverage();
                 if (coverage_) {
                     if (!coverage_->write_db()) {
+                        result.coverage_data_written = false;
                         result.status = SimResult::Status::Error;
                     }
                 }
@@ -300,14 +309,11 @@ public:
         }
 
         result.final_time_ns = current_time;
-        if (coverage_branch_ && !branch_arms_total_.empty()) {
-            const double total_arms = static_cast<double>(branch_arms_total_.size() * 2);
-            result.coverage.branch_coverage_pct =
-                (static_cast<double>(branch_arms_hit_.size()) * 100.0) / total_arms;
-        }
         if (wave_writer_) wave_writer_->close();
+        update_branch_coverage();
         if (coverage_) {
             if (!coverage_->write_db()) {
+                result.coverage_data_written = false;
                 result.status = SimResult::Status::Error;
             }
         }
@@ -531,6 +537,7 @@ public:
         // T-011: capture the coverage_id -> SourceLocation map now; it is read
         // against `unit`, which is moved from below. Used to attribute line_hits.
         cov_locs_ = ir::coverage_locations_for(unit);
+
         // T-046: register extracted SV/UVM classes into live runtime registry
         has_run_test_ = unit.has_run_test;
         uvm_test_name_.clear();
@@ -543,7 +550,9 @@ public:
                 uvm_runner_.register_component(
                     cd.name, [name = cd.name](UvmPhaseKind, UvmConfigDb&) { (void)name; });
             }
-        }
+        
+        cov_branch_ids_ = ir::coverage_branch_ids_for(unit);
+
         for (auto& [mod_name, mod] : unit.modules) {
             add_module(std::move(mod));
         }
@@ -578,6 +587,7 @@ private:
     UvmPhaseRunner uvm_runner_;
     std::unordered_set<const ir::Stmt*> branch_arms_total_;
     std::unordered_set<std::string> branch_arms_hit_;
+
     std::vector<const ir::Stmt*> observed_sva_;
     std::unordered_map<std::string, NativeSignalValue> signals_;
     // T-P0 parity: child-module port names whose waveform events are suppressed
@@ -602,6 +612,7 @@ private:
     // T-011: coverage_id -> SourceLocation captured in initialize() from the
     // live CompileUnit (needed to attribute line_hits in write_db).
     std::unordered_map<uint64_t, ir::SourceLocation> cov_locs_;
+    std::vector<uint64_t> cov_branch_ids_;
     // Stable hash of a hierarchical signal name, for the packed bit-toggles key.
     static uint64_t hash_signal(const std::string& name) {
         std::hash<std::string> h;
@@ -885,10 +896,8 @@ private:
                 if (stmt->cond) {
                     uint64_t cond_val = eval_expr(stmt->cond.get());
                     if (coverage_branch_) {
-                        branch_arms_total_.insert(stmt);
-                        const std::string key = std::to_string(reinterpret_cast<uintptr_t>(stmt)) +
-                                                (cond_val != 0 ? ":T" : ":F");
-                        branch_arms_hit_.insert(key);
+                        if (coverage_)
+                            coverage_->record_branch(stmt->coverage_id, cond_val != 0);
                     }
                     if (cond_val != 0) {
                         if (stmt->then_stmt) execute_stmt(stmt->then_stmt.get(), proc_name);

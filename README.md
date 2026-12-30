@@ -110,11 +110,27 @@ apt install llvm-dev llvm clang-devel   # Debian/Ubuntu
 ### Build
 
 ```bash
-cd devils_cage
-mkdir -p build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
+make help
+make
 ```
+
+The root `Makefile` wraps the CMake build. Common commands:
+
+```bash
+make test
+make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
+make coverage INPUT=tests/specimens/ff_counter.sv \
+  COVERAGE_DB=coverage.db COVERAGE_HTML=coverage.html
+make install PREFIX="$HOME/.local"
+```
+
+`make coverage` runs the native backend and writes an offline HTML report next to
+the SQLite database by default. Set `COVERAGE_HTML` to override its path; pass
+additional simulator options through `ARGS`, for example
+`ARGS="--duration 1000 --coverage-branch"`.
+
+Use `BUILD_TYPE=Debug`, `BUILD_DIR=build-debug`, `JOBS=4`, or
+`CMAKE_ARGS="-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm"` to customize the build.
 
 Expected status lines during configure:
 
@@ -131,7 +147,7 @@ LLVM absence is fine for simulation-only workflows; it only gates the LLVM backe
 ### Smoke test
 
 ```bash
-./src/DevSil ../tests/specimens/adder.sv
+make run INPUT=tests/specimens/adder.sv
 ```
 
 Should print an RTL Intelligence Report with `Backend: stub` and a JSON metrics block.
@@ -139,7 +155,7 @@ Should print an RTL Intelligence Report with `Backend: stub` and a JSON metrics 
 Run with native simulation:
 
 ```bash
-./src/DevSil ../tests/specimens/ff_counter.sv --sim native --duration 1000
+make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
 ```
 
 Look for `Status: Pass` and a generated `tests/specimens/ff_counter.vcd`.
@@ -165,6 +181,27 @@ Usage: DevSil <sv_file> [--sim native|verilator] [--top <module>] [--duration <n
 **With `--sim native`**: executes the IEEE 1800-2017 region scheduler (Active → Inactive → Pre-NBA → NBA → Post-NBA), writes a VCD, and returns pass/fail with event counts.
 
 **With `--sim.verilator`**: shells out to `verilator` → generates a C++ simulator → runs it; VCD parity comparison can be used against the native result.
+
+### HTML coverage reports
+
+Native simulation with `--coverage` writes the SQLite data file and, by default,
+an offline report beside it (`coverage.html` for the default `coverage.db`).
+Use `--coverage-html <path>` to choose the HTML destination and
+`--coverage-output <path>` to choose the database:
+
+```sh
+./build/src/DevSil tests/specimens/ff_counter.sv --sim native --coverage \
+  --coverage-output /tmp/run.db --coverage-html /tmp/run.html
+```
+
+The interactive, printable report includes measured source-location hits,
+assertion outcomes, signal-bit toggles, and decision arms when
+`--coverage-branch` is enabled. Current IR location mapping attributes
+procedural statements to their enclosing procedural-block location, so it does
+not guarantee exact statement-level source lines. Condition, function, path,
+FSM/expression, and SystemVerilog functional coverage (covergroups, coverpoints,
+crosses, and bins) are not collected; the report labels these metrics
+unavailable rather than assigning them a zero score.
 
 **Exit codes**: `0` on Pass; non-zero on Fail/Error/Timeout/InfiniteLoop or bad input.
 
@@ -333,7 +370,7 @@ The following are **out of scope for the MVP** and documented in the architectur
 - **No synthesis, STA, or formal verification**: These are explicit exclusions per ADR-001..008 and the product definition.
 - **Stub backend**: Without LLVM, the compiler reports `Backend: stub`. Code emission is unavailable until T-009.
 - **Single-threaded scheduler**: Concurrent/distributed simulation is a post-MVP goal.
-- **Coverage is stub-only**: Counter instrumentation exists at the IR level but full functional coverage is not yet implemented.
+- **Coverage scope**: The native runtime records source-location hits, signal-bit toggles, assertion outcomes, and optional decision-arm outcomes. It does not collect functional coverage or condition/function/path/FSM/expression metrics; HTML reports identify these as unavailable.
 
 ---
 

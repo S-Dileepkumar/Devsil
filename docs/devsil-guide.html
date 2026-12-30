@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="DevSil getting started, user guide, and CLI reference.">
+    <title>DevSil Guide</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #1a1a2e;
+            --muted: #64748b;
+            --purple: #6d28d9;
+            --purple-dark: #4c1d95;
+            --line: #e2e8f0;
+            --panel: #ffffff;
+            --page: #f5f7fa;
+            --code: #1e293b;
+        }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
+        body {
+            margin: 0;
+            background: var(--page);
+            color: var(--ink);
+            font: 16px/1.65 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        a { color: var(--purple); }
+        a:hover { color: var(--purple-dark); }
+        .hero {
+            padding: 2.5rem max(1.25rem, calc((100% - 1180px) / 2));
+            background: linear-gradient(135deg, var(--purple-dark), #7c3aed);
+            color: white;
+        }
+        .hero a { color: #ddd6fe; }
+        .hero h1 { margin: .25rem 0; font-size: clamp(2rem, 5vw, 3rem); }
+        .hero p { max-width: 760px; margin: .75rem 0 0; color: #ede9fe; }
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+            gap: 1.5rem;
+            max-width: 1240px;
+            margin: 2rem auto;
+            padding: 0 1.25rem;
+            align-items: start;
+        }
+        .toc, main section {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+        }
+        .toc {
+            position: sticky;
+            top: 1rem;
+            max-height: calc(100vh - 2rem);
+            overflow: auto;
+            padding: 1.25rem;
+        }
+        .toc h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+        .toc ul { margin: 0; padding-left: 1.15rem; }
+        .toc li { margin: .3rem 0; }
+        .toc ul ul { padding-left: 1rem; }
+        .toc a { text-decoration: none; font-size: .92rem; }
+        main { min-width: 0; }
+        main section { padding: clamp(1.1rem, 3vw, 2rem); margin-bottom: 1.25rem; }
+        main h2 {
+            margin: 0 0 1rem;
+            padding-bottom: .5rem;
+            border-bottom: 2px solid var(--line);
+            color: #16213e;
+            font-size: 1.65rem;
+        }
+        main h3 { margin: 1.6rem 0 .55rem; color: #1e293b; font-size: 1.2rem; }
+        main h4 { margin: 1.25rem 0 .4rem; }
+        p { margin: .75rem 0; }
+        li { margin: .25rem 0; }
+        code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        code {
+            overflow-wrap: anywhere;
+            border-radius: 4px;
+            background: #f1f5f9;
+            padding: .1rem .3rem;
+            font-size: .9em;
+        }
+        pre {
+            overflow-x: auto;
+            border-radius: 8px;
+            background: var(--code);
+            color: #e2e8f0;
+            padding: 1rem;
+            line-height: 1.5;
+        }
+        pre code { background: transparent; padding: 0; color: inherit; }
+        table {
+            width: 100%;
+            margin: 1rem 0;
+            border-collapse: collapse;
+            font-size: .94rem;
+        }
+        th, td {
+            padding: .65rem .75rem;
+            border: 1px solid var(--line);
+            text-align: left;
+            vertical-align: top;
+        }
+        th { background: #f8fafc; }
+        .note {
+            border-left: 4px solid #f59e0b;
+            border-radius: 4px;
+            background: #fffbeb;
+            padding: .75rem 1rem;
+        }
+        footer {
+            max-width: 1240px;
+            margin: 0 auto;
+            padding: 0 1.25rem 2rem;
+            color: var(--muted);
+            text-align: center;
+        }
+        @media (max-width: 800px) {
+            .layout { grid-template-columns: 1fr; }
+            .toc { position: static; max-height: none; }
+        }
+    </style>
+</head>
+<body>
+    <header class="hero">
+        <a href="index.html">← DevSil Documentation</a>
+        <h1>DevSil Guide</h1>
+        <p>Getting started, installation, model simulation, contribution guidance, and the
+        executable reference for the DevSil RTL-to-simulation workbench.</p>
+        <p>Documentation for the project's documented 0.2.0 feature set. Optional tools and
+        build-dependent capabilities are identified throughout.</p>
+    </header>
+
+    <div class="layout">
+        <nav class="toc" aria-label="Guide contents">
+            <h2>Contents</h2>
+            <ul>
+                <li><a href="#getting-started">Getting Started</a>
+                    <ul>
+                        <li><a href="#overview">Overview</a></li>
+                        <li><a href="#examples">Examples</a></li>
+                        <li><a href="#installation">Installation</a></li>
+                        <li><a href="#cmake-installation">CMake Installation</a></li>
+                    </ul>
+                </li>
+                <li><a href="#users-guide">User's Guide</a>
+                    <ul>
+                        <li><a href="#connecting-to-models">Connecting to Models</a></li>
+                        <li><a href="#simulating-model-runtime">Simulating (Model Runtime)</a></li>
+                        <li><a href="#contributing-and-reporting-bugs">Contributing and Reporting Bugs</a></li>
+                        <li><a href="#faq-frequently-asked-questions">FAQ: Frequently Asked Questions</a></li>
+                    </ul>
+                </li>
+                <li><a href="#reference-guide">Reference Guide</a>
+                    <ul>
+                        <li><a href="#input-languages">Input Languages</a></li>
+                        <li><a href="#language-extensions">Language Extensions</a></li>
+                        <li><a href="#devsil-control-files">DevSil Control Files</a></li>
+                        <li><a href="#executable-and-argument-reference">Executable and Argument Reference</a></li>
+                        <li><a href="#errors-and-warnings">Errors and Warnings</a></li>
+                        <li><a href="#files">Files</a></li>
+                        <li><a href="#environment">Environment</a></li>
+                        <li><a href="#make-variables">Make Variables</a></li>
+                        <li><a href="#deprecations">Deprecations</a></li>
+                        <li><a href="#contributors-and-origins">Contributors and Origins</a></li>
+                        <li><a href="#revision-history">Revision History</a></li>
+                        <li><a href="#copyright">Copyright</a></li>
+                    </ul>
+                </li>
+            </ul>
+        </nav>
+
+        <main>
+            <section id="getting-started">
+                <h2>Getting Started</h2>
+                <h3 id="overview">Overview</h3>
+                <p>DevSil reads Verilog/SystemVerilog source files, elaborates them through
+                Slang when available, represents the design in an internal IR, and can run
+                a simulation or emit an analysis report. Runtime choices are:</p>
+                <ul>
+                    <li><code>native</code>: in-process event-driven simulation.</li>
+                    <li><code>verilator</code>: invokes Verilator as a separate process.</li>
+                    <li><code>compiled</code>: LLVM-backed compiled-kernel simulation; requires an LLVM-enabled build.</li>
+                </ul>
+                <p>The default build uses CMake and C++20. Slang and LLVM are detected at
+                configure time; without them CMake can build fallback adapters, but HDL
+                parsing and compiled simulation require the corresponding real
+                integrations. Verilator and the Ollama CLI are optional external tools.</p>
+
+                <h3 id="examples">Examples</h3>
+                <p>Build the executable in the repository's <code>build</code> directory
+                and analyze a specimen:</p>
+                <pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+./build/src/DevSil tests/specimens/adder.sv</code></pre>
+                <p>Run a native simulation, select a top module, and write FST instead of
+                the default VCD:</p>
+                <pre><code>./build/src/DevSil tests/specimens/ff_counter.sv \
+  --sim native --top ff_counter --duration 1000 --format fst</code></pre>
+                <p>Compile sources from an EDA file list:</p>
+                <pre><code>./build/src/DevSil -f tests/specimens/opentitan_soc/rv_timer.f \
+  -I tests/specimens/opentitan_soc --top rv_timer --sim native</code></pre>
+                <p class="note">The checked-in <code>rv_timer.f</code> is an example, not
+                a complete OpenTitan source checkout. See <a href="#devsil-control-files">DevSil Control Files</a>.</p>
+
+                <h3 id="installation">Installation</h3>
+                <table>
+                    <thead><tr><th>Component</th><th>Requirement</th><th>Purpose</th></tr></thead>
+                    <tbody>
+                        <tr><td>CMake</td><td>3.22 or newer</td><td>Configure and build</td></tr>
+                        <tr><td>C++ compiler</td><td>C++20; GCC 11+ or Clang 14+ recommended</td><td>Build DevSil</td></tr>
+                        <tr><td>Slang</td><td>Optional at build time; required for real HDL parsing</td><td>Verilog/SystemVerilog frontend</td></tr>
+                        <tr><td>LLVM</td><td>Optional at build time; required for real LLVM code generation and <code>compiled</code> runtime</td><td>Compiled backend</td></tr>
+                        <tr><td>Verilator</td><td>Optional</td><td>External-process simulation backend</td></tr>
+                        <tr><td>GoogleTest</td><td>Vendored in <code>third_party/googletest/</code></td><td>Build and run tests</td></tr>
+                    </tbody>
+                </table>
+                <p>Configure and build from the repository root:</p>
+                <pre><code>cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel</code></pre>
+                <p>CMake reports whether Slang and LLVM were found and selects real or stub
+                adapters accordingly. To run the test suite:</p>
+                <pre><code>ctest --test-dir build --output-on-failure</code></pre>
+
+                <h3 id="cmake-installation">CMake Installation</h3>
+                <p>The project installs the <code>DevSil</code> executable to the
+                <code>bin</code> directory of the selected prefix:</p>
+                <pre><code>cmake --install build --prefix "$HOME/.local"
+"$HOME/.local/bin/DevSil" --sim native tests/specimens/adder.sv</code></pre>
+                <p>Alternatively, use the repository's root Makefile:
+                <code>make install PREFIX="$HOME/.local"</code>.</p>
+                <table>
+                    <thead><tr><th>CMake setting</th><th>Default</th><th>Effect</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>CMAKE_BUILD_TYPE</code></td><td>Generator-dependent</td><td>Common values: <code>Release</code>, <code>Debug</code></td></tr>
+                        <tr><td><code>CMAKE_CXX_COMPILER</code></td><td>CMake-selected compiler</td><td>Select the C++20 compiler</td></tr>
+                        <tr><td><code>LLVM_DIR</code></td><td>Auto-detected</td><td>Point CMake to an LLVM package configuration directory</td></tr>
+                        <tr><td><code>DEVSIL_SANITIZE</code></td><td><code>OFF</code></td><td>Enable AddressSanitizer and UBSan with supported GCC/Clang builds</td></tr>
+                        <tr><td><code>DEVSIL_COVERAGE</code></td><td><code>OFF</code></td><td>Instrument DevSil's C++ code with gcov (GCC)</td></tr>
+                    </tbody>
+                </table>
+                <p>Slang and LLVM are discovered automatically; do not set internal
+                <code>DEV_SIL_*</code> compile definitions by hand. Verilator must be
+                installed separately and is launched only as an external process.</p>
+            </section>
+
+            <section id="users-guide">
+                <h2>User's Guide</h2>
+                <h3 id="connecting-to-models">Connecting to Models</h3>
+                <p>A design is supplied as one or more source files. DevSil elaborates the
+                module hierarchy, selects a top module, and uses the elaborated design as
+                the simulation model. Pass source files positionally or use a control file:</p>
+                <pre><code>DevSil rtl/top.sv rtl/blocks/alu.sv --top top --sim native
+DevSil -f rtl/design.f --top top --sim native</code></pre>
+                <p>Use <code>-I &lt;dir&gt;</code> or <code>+incdir+&lt;dir&gt;</code> for
+                included headers, <code>-D NAME[=value]</code> or
+                <code>+define+NAME[=value]</code> for preprocessor definitions, and
+                <code>-y &lt;dir&gt;</code> / <code>-v &lt;file&gt;</code> to provide library
+                modules. <code>+libext+.sv+.v</code> sets library-file extensions. If
+                multiple top-level modules are possible, specify one with
+                <code>--top &lt;name&gt;</code>. DevSil does not require a separate
+                model-registration or GUI connection step.</p>
+
+                <h3 id="simulating-model-runtime">Simulating (Model Runtime)</h3>
+                <p>Select a runtime with <code>--sim</code>:</p>
+                <pre><code>DevSil design.sv --sim native --top top --duration 500
+DevSil design.sv --sim verilator --top top --duration 500
+DevSil design.sv --sim compiled --top top --duration 500 --opt-level 2</code></pre>
+                <p>The native engine is in-process and writes VCD by default.
+                <code>--format fst</code> selects FST. The Verilator engine requires a
+                working Verilator installation. The compiled engine requires LLVM in the
+                build. Runtime support and language coverage can differ; consult
+                diagnostics and the project README for known limitations.</p>
+                <p>For clocked designs, <code>--clock &lt;port&gt;</code> selects a clock
+                input for automatic stimulus. <code>--random-inputs a,b --seed 42</code>
+                enables repeatable randomized input stimulus. Enable coverage with
+                <code>--coverage</code>, select its database using
+                <code>--coverage-output &lt;path&gt;</code>; an offline HTML report is
+                generated by default, or select its path with
+                <code>--coverage-html &lt;path&gt;</code>. Optional decision-arm data is
+                enabled with <code>--coverage-branch</code>. The current report clearly
+                labels functional coverage and other uncollected metrics as unavailable;
+                procedural source locations currently use the enclosing block location.
+                Request 0/1/X/Z propagation with <code>--4state</code> where supported.</p>
+
+                <h3 id="contributing-and-reporting-bugs">Contributing and Reporting Bugs</h3>
+                <p>Before filing a bug, record the DevSil revision, CMake dependency
+                report, command line, input source or a minimal reproducer, and complete
+                diagnostic output. State whether the build found Slang/LLVM and which
+                simulation backend was used. Do not include proprietary RTL or secrets in
+                public reports.</p>
+                <p>Keep contributions focused, preserve the additive IR contract in
+                <code>src/core/ir.h</code>, and do not link GPLv2 Verilator into DevSil
+                binaries. Add or update focused tests for behavioral changes and run
+                <code>ctest --test-dir build --output-on-failure</code>. Follow the
+                repository guidance in <a href="../CLAUDE.md">CLAUDE.md</a> and
+                <a href="../eda-platform/docs/management/">project management docs</a>.</p>
+
+                <h3 id="faq-frequently-asked-questions">FAQ: Frequently Asked Questions</h3>
+                <h4>Why does my build use a stub frontend or backend?</h4>
+                <p>CMake did not find Slang or LLVM. Check the configure output and
+                package paths. A stub build can compile, but it does not provide the real
+                parser or LLVM machine-code backend.</p>
+                <h4>Do I need Verilator?</h4>
+                <p>No. Use <code>--sim verilator</code> only when it is installed. The
+                native engine does not need it; Verilator remains an external process for
+                licensing isolation.</p>
+                <h4>Where are waveforms written?</h4>
+                <p>The runtime reports the generated waveform location. VCD is the
+                default; use <code>--format fst</code> for FST output.</p>
+                <h4>Why does DevSil report an unknown module?</h4>
+                <p>Pass all source files or a suitable file list, include the correct
+                library paths with <code>-y</code> / <code>-v</code>, and check that the
+                requested <code>--top</code> exists.</p>
+                <h4>Does <code>--with-uvm</code> download UVM?</h4>
+                <p>No. It uses UVM sources already present in the repository when
+                available; it does not fetch external dependencies.</p>
+                <h4>Can I link Verilator into my application?</h4>
+                <p>No. The project preserves a process boundary and does not link GPLv2
+                Verilator into DevSil binaries.</p>
+            </section>
+
+            <section id="reference-guide">
+                <h2>Reference Guide</h2>
+                <h3 id="input-languages">Input Languages</h3>
+                <p>The primary input languages are Verilog-1364 and SystemVerilog source.
+                Parsing and elaboration use Slang when the real frontend is built. DevSil
+                also has a DPI-C/C++ bridge for supported simulations; C/C++ source is not
+                a replacement for RTL input. The exact constructs available to a runtime
+                depend on the selected frontend and backend.</p>
+
+                <h3 id="language-extensions">Language Extensions</h3>
+                <ul>
+                    <li>EDA file lists: <code>-f</code> / <code>-F</code>, nested lists,
+                    <code>+incdir+</code>, and <code>+define+</code>.</li>
+                    <li>Library lookup: <code>-y</code>, <code>-v</code>, and
+                    <code>+libext+</code>.</li>
+                    <li><code>--single-unit</code> compiles sources in one compilation unit.</li>
+                    <li><code>--with-uvm</code> includes repository-provided Accellera UVM
+                    core or fallback UVM package; <code>--uvm-fast</code> selects the
+                    lightweight clean-room package.</li>
+                    <li>Runtime options include <code>--4state</code>,
+                    <code>--coverage</code>, and selectable VCD/FST output.</li>
+                </ul>
+                <p>These are DevSil/frontend options, not a guarantee that every simulator
+                supports all language constructs identically.</p>
+
+                <h3 id="devsil-control-files">DevSil Control Files</h3>
+                <p>An EDA file list (<code>.f</code>) is a line-oriented text file. For
+                example:</p>
+                <pre><code># source files and options
++incdir+rtl/include
++define+SYNTHESIS
+rtl/pkg.sv
+rtl/top.sv
+-y rtl/lib
+-v rtl/vendor/primitives.sv
++libext+.sv+.v</code></pre>
+                <p>Pass it with <code>DevSil -f design.f</code>; <code>-F</code> is also
+                accepted. File lists may include nested <code>-f</code> /
+                <code>-F</code> entries. Relative source and include paths are resolved
+                from the list's directory when the path is not found relative to the
+                current working directory. Environment substitutions support
+                <code>$NAME</code> and <code>${NAME}</code>. Lines may contain
+                <code>#</code> or <code>//</code> comments. File-list paths and source
+                paths must exist.</p>
+
+                <h3 id="executable-and-argument-reference">Executable and Argument Reference</h3>
+                <p>The executable is built at <code>build/src/DevSil</code>; after
+                installation it is <code>DevSil</code> on <code>PATH</code>.</p>
+                <pre><code>DevSil &lt;source-file&gt;... [options]</code></pre>
+                <table>
+                    <thead><tr><th>Argument</th><th>Meaning</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>&lt;source-file&gt;...</code></td><td>One or more Verilog/SystemVerilog source files</td></tr>
+                        <tr><td><code>-f &lt;file&gt;</code>, <code>-F &lt;file&gt;</code></td><td>Read an EDA file list</td></tr>
+                        <tr><td><code>-I &lt;dir&gt;</code>, <code>--incdir &lt;dir&gt;</code></td><td>Add an include directory</td></tr>
+                        <tr><td><code>-D &lt;macro&gt;</code>, <code>-DNAME[=value]</code></td><td>Define a preprocessor macro</td></tr>
+                        <tr><td><code>-y &lt;dir&gt;</code>, <code>-v &lt;file&gt;</code></td><td>Specify a module library directory or file</td></tr>
+                        <tr><td><code>+libext+&lt;ext&gt;...</code></td><td>Set library file extensions</td></tr>
+                        <tr><td><code>--single-unit</code></td><td>Compile sources as one compilation unit</td></tr>
+                        <tr><td><code>--with-uvm</code>, <code>--uvm-fast</code></td><td>Enable UVM sources; fast mode selects lightweight UVM</td></tr>
+                        <tr><td><code>--sim native|verilator|compiled</code></td><td>Select simulation backend</td></tr>
+                        <tr><td><code>--top &lt;module&gt;</code></td><td>Select top module</td></tr>
+                        <tr><td><code>--duration &lt;ns&gt;</code></td><td>Simulation duration in ns (default <code>1000</code>)</td></tr>
+                        <tr><td><code>--clock &lt;port&gt;</code></td><td>Clock input used for automatic stimulus</td></tr>
+                        <tr><td><code>--random-inputs &lt;ports&gt;</code>, <code>--seed &lt;n&gt;</code></td><td>Randomize comma-separated inputs with a chosen seed</td></tr>
+                        <tr><td><code>--format vcd|fst</code>, <code>--trace-vcd</code></td><td>Choose waveform format (default VCD)</td></tr>
+                        <tr><td><code>--coverage</code>, <code>--coverage-output &lt;path&gt;</code>, <code>--coverage-html &lt;path&gt;</code></td><td>Enable coverage, choose SQLite database path, and choose offline HTML report path (default: database path with .html)</td></tr>
+                        <tr><td><code>--max-memory &lt;MiB&gt;</code></td><td>Set coverage database memory cap</td></tr>
+                        <tr><td><code>--coverage-branch</code></td><td>Collect decision-arm outcomes (native backend)</td></tr>
+                        <tr><td><code>--coverage-fsm</code>, <code>--coverage-expr</code>, <code>--coverage-max-bins &lt;n&gt;</code></td><td>Reserved flags; these metrics are not currently collected</td></tr>
+                        <tr><td><code>--merge-coverage &lt;db&gt;...</code></td><td>Merge coverage databases to the supported text/JSON output formats</td></tr>
+                        <tr><td><code>--4state</code></td><td>Enable 0/1/X/Z propagation</td></tr>
+                        <tr><td><code>--threads &lt;n&gt;</code></td><td>Set static partition thread count</td></tr>
+                        <tr><td><code>--opt-level 0..3</code></td><td>Select backend optimization level</td></tr>
+                        <tr><td><code>--unroll-limit &lt;n&gt;</code>, <code>--func-recursion-depth &lt;n&gt;</code></td><td>Set compiler loop and recursion limits</td></tr>
+                        <tr><td><code>--rebuild</code>, <code>--cache-status</code></td><td>Bypass cache or report cache status</td></tr>
+                        <tr><td><code>--diag-format gcc|json|msvc|sarif</code></td><td>Select diagnostic format</td></tr>
+                        <tr><td><code>--diagnostics-sarif</code></td><td>Alias for SARIF diagnostics</td></tr>
+                        <tr><td><code>--Werror-&lt;code&gt;</code>, <code>--Wno-&lt;code&gt;</code></td><td>Promote or suppress a diagnostic code</td></tr>
+                        <tr><td><code>--lint</code>, <code>--lint-json</code></td><td>Run the linter, optionally as JSON</td></tr>
+                        <tr><td><code>--preview</code>, <code>--apply</code>, <code>--undo</code></td><td>Preview, apply, or undo supported lint fixes</td></tr>
+                        <tr><td><code>--uvm-extract</code></td><td>Extract UVM hierarchy and selected testbench information</td></tr>
+                        <tr><td><code>--debug-cli</code></td><td>Enable interactive runtime debugging</td></tr>
+                        <tr><td><code>--sim-json</code></td><td>Emit a structured simulation summary</td></tr>
+                        <tr><td><code>--trace-saif</code></td><td>Enable SAIF power-activity trace mode</td></tr>
+                        <tr><td><code>--assert</code>, <code>--no-assert</code></td><td>Enable or disable assertions</td></tr>
+                        <tr><td><code>--no-stop-fail</code></td><td>Continue after assertion failure</td></tr>
+                        <tr><td><code>--no-sched-zero-delay</code></td><td>Disable zero-delay rescheduling</td></tr>
+                        <tr><td><code>--ai-models</code></td><td>Report Ollama executable status</td></tr>
+                    </tbody>
+                </table>
+                <p>Unknown arguments and malformed values are reported as errors.
+                Invoking the executable without a source or required option argument
+                prints usage.</p>
+
+                <h3 id="errors-and-warnings">Errors and Warnings</h3>
+                <p>DevSil reports command-line, frontend, analysis, and simulation
+                diagnostics on the console. Use <code>--diag-format gcc</code>,
+                <code>json</code>, <code>msvc</code>, or <code>sarif</code>;
+                <code>--diagnostics-sarif</code> is a SARIF alias.
+                <code>--Werror-&lt;code&gt;</code> promotes a warning class to an error,
+                while <code>--Wno-&lt;code&gt;</code> suppresses a diagnostic code. Use
+                the emitted code and source location when reporting an issue.</p>
+
+                <h3 id="files">Files</h3>
+                <table>
+                    <thead><tr><th>Path</th><th>Purpose</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>src/</code></td><td>CLI, frontend, IR, compiler, diagnostics, and runtime implementation</td></tr>
+                        <tr><td><code>tests/specimens/</code></td><td>Small RTL examples and regression inputs</td></tr>
+                        <tr><td><code>tests/</code></td><td>Automated tests</td></tr>
+                        <tr><td><code>third_party/googletest/</code></td><td>Vendored test framework</td></tr>
+                        <tr><td><code>third_party/uvm/</code>, <code>third_party/uvm-core/</code></td><td>UVM source trees when present</td></tr>
+                        <tr><td><code>build/</code></td><td>Local CMake build output</td></tr>
+                        <tr><td><code>docs/</code></td><td>Project documentation</td></tr>
+                        <tr><td><code>eda-platform/docs/</code></td><td>Architecture, requirements, missions, and project management</td></tr>
+                        <tr><td><a href="../CHANGELOG.md">CHANGELOG.md</a></td><td>Release-level history</td></tr>
+                    </tbody>
+                </table>
+                <p>Waveforms and coverage databases are generated by the runtime. Use its
+                reported output paths and avoid placing artifacts over source files.</p>
+
+                <h3 id="environment">Environment</h3>
+                <table>
+                    <thead><tr><th>Variable</th><th>Use</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>DEV_SIL_VERILATOR_ROOT</code></td><td>Verilator installation prefix for the external simulator</td></tr>
+                        <tr><td><code>OLLAMA_BIN</code></td><td>Optional path to the Ollama executable used by AI tooling</td></tr>
+                        <tr><td><code>CC</code></td><td>C compiler selection for external C/C++ toolchain helpers</td></tr>
+                        <tr><td><code>LLVM_DIR</code></td><td>CMake package location for LLVM (configure time)</td></tr>
+                        <tr><td><code>XDG_CACHE_HOME</code></td><td>Base directory for the user's DevSil cache</td></tr>
+                        <tr><td><code>HOME</code></td><td>Fallback cache base when <code>XDG_CACHE_HOME</code> is unset</td></tr>
+                    </tbody>
+                </table>
+                <p>File lists can expand <code>$NAME</code> or <code>${NAME}</code>.
+                Variables are optional unless a selected integration needs them.</p>
+
+                <h3 id="make-variables">Make Variables</h3>
+                <p>The repository includes a root <code>Makefile</code> as a user-facing
+                wrapper around CMake. Run <code>make help</code> for targets. With no
+                target, <code>make</code> configures and builds DevSil.</p>
+                <pre><code>make
+make test
+make sim INPUT=tests/specimens/ff_counter.sv ARGS="--duration 1000"
+                make coverage INPUT=tests/specimens/ff_counter.sv
+make install PREFIX="$HOME/.local"</code></pre>
+                <table>
+                    <thead><tr><th>Make variable</th><th>Default</th><th>Purpose</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>BUILD_DIR</code></td><td><code>build</code></td><td>CMake build directory</td></tr>
+                        <tr><td><code>BUILD_TYPE</code></td><td><code>Release</code></td><td>CMake build configuration</td></tr>
+                        <tr><td><code>JOBS</code></td><td>Detected CPU count (fallback: <code>2</code>)</td><td>Parallel build jobs</td></tr>
+                        <tr><td><code>PREFIX</code></td><td><code>/usr/local</code></td><td>Install prefix for <code>make install</code></td></tr>
+                        <tr><td><code>CMAKE_ARGS</code></td><td>Empty</td><td>Extra CMake configure arguments, e.g. <code>-DLLVM_DIR=...</code></td></tr>
+                        <tr><td><code>INPUT</code></td><td>Required for <code>run</code> / <code>sim</code></td><td>RTL source file(s) or file list</td></tr>
+                        <tr><td><code>ARGS</code></td><td>Empty</td><td>Extra DevSil command-line arguments</td></tr>
+                        <tr><td><code>SIM</code></td><td><code>native</code></td><td>Backend selected by <code>make sim</code></td></tr>
+                        <tr><td><code>COVERAGE_DB</code></td><td><code>coverage.db</code></td><td>SQLite database path used by <code>make coverage</code></td></tr>
+                        <tr><td><code>COVERAGE_HTML</code></td><td>Automatic beside database</td><td>Optional HTML report path override for <code>make coverage</code></td></tr>
+                    </tbody>
+                </table>
+                <p><code>make coverage INPUT=tests/specimens/ff_counter.sv</code> runs
+                the native simulator and creates both the coverage database and offline
+                HTML report. Use <code>ARGS="--duration 1000 --coverage-branch"</code>
+                for extra simulator options.</p>
+                <p>Examples: <code>make BUILD_TYPE=Debug</code>,
+                <code>make BUILD_DIR=build-debug</code>,
+                <code>make JOBS=4</code>, or
+                <code>make CMAKE_ARGS="-DLLVM_DIR=/path/to/llvm/lib/cmake/llvm"</code>.
+                Make delegates dependency discovery to CMake and does not install missing
+                dependencies automatically.</p>
+
+                <h3 id="deprecations">Deprecations</h3>
+                <p>The current documented CLI does not identify any arguments as
+                deprecated. <code>--trace-vcd</code> is a supported alias for
+                <code>--format vcd</code>, and <code>--diagnostics-sarif</code> is a
+                supported alias for <code>--diag-format sarif</code>. These are aliases,
+                not deprecated options. Check <a href="../CHANGELOG.md">CHANGELOG.md</a>
+                for compatibility changes.</p>
+
+                <h3 id="contributors-and-origins">Contributors and Origins</h3>
+                <p>DevSil is maintained in this repository. The project README records
+                the upstream components and their roles: Slang for parsing, LLVM for
+                optional code generation, Verilator as an optional external simulator,
+                GoogleTest for tests, and vendored UVM sources when used. Refer to each
+                component's own project and license notices for third-party attribution.
+                The repository does not currently maintain a separate individual
+                contributor roster in this guide.</p>
+
+                <h3 id="revision-history">Revision History</h3>
+                <p>See <a href="../CHANGELOG.md">CHANGELOG.md</a> for the full release
+                history. It documents the 0.2.0 release dated 2026-12-29 and the
+                preceding 0.1.0 release dated 2026-12-21.</p>
+
+                <h3 id="copyright">Copyright</h3>
+                <p>The project README identifies DevSil as Apache License 2.0, but this
+                checkout does not contain a top-level <code>LICENSE</code> file or
+                identify an individual copyright holder. Verify the release package's
+                license text and applicable third-party notices before redistributing
+                binaries or source. Verilator remains an external process and must not
+                be linked into DevSil binaries.</p>
+            </section>
+        </main>
+    </div>
+
+    <footer>
+        <a href="index.html">Back to documentation index</a> · DevSil
+    </footer>
+</body>
+</html>

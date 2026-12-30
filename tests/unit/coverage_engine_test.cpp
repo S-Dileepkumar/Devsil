@@ -83,6 +83,40 @@ TEST(CoverageEngineTest, BasicWriteProducesTablesAndHits) {
     std::filesystem::remove(cfg.output_path, ec);
 }
 
+TEST(CoverageEngineTest, ReusingDatabaseReplacesPreviousRunData) {
+    const std::string path = tmp_db("cov_replace_run.db");
+    CoverageConfig cfg;
+    cfg.enabled = true;
+    cfg.output_path = path;
+    {
+        CoverageDatabase first_run(cfg);
+        first_run.record_hit(1);
+        first_run.record_hit(1);
+        first_run.record_hit(2);
+        first_run.record_toggle(100, 0);
+        first_run.record_assertion({"first.sv", 10, 0}, true);
+        first_run.set_location_map(
+            {{1, {"first.sv", 5, 0}}, {2, {"old.sv", 9, 0}}});
+        ASSERT_TRUE(first_run.write_db());
+    }
+    {
+        CoverageDatabase second_run(cfg);
+        second_run.record_hit(1);
+        second_run.set_location_map({{1, {"second.sv", 3, 0}}});
+        ASSERT_TRUE(second_run.write_db());
+    }
+
+    sqlite3* conn = nullptr;
+    ASSERT_EQ(sqlite3_open_v2(path.c_str(), &conn, SQLITE_OPEN_READONLY, nullptr), SQLITE_OK);
+    EXPECT_EQ(query_int(conn, "SELECT COUNT(*) FROM coverage_file"), 1);
+    EXPECT_EQ(query_int(conn, "SELECT hits FROM line_hits WHERE line=3"), 1);
+    EXPECT_EQ(query_int(conn, "SELECT COUNT(*) FROM bit_toggles"), 0);
+    EXPECT_EQ(query_int(conn, "SELECT COUNT(*) FROM assertion_hits"), 0);
+    sqlite3_close(conn);
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 TEST(CoverageEngineTest, LruEvictionBoundsLineHits) {
     CoverageConfig cfg;
     cfg.enabled = true;

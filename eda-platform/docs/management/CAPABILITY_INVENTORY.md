@@ -7,40 +7,35 @@ environment changes. Marked items are verified from this session's harness + on-
 
 | Item | Type | Location |
 |---|---|---|
-| cpp-standards.md | rule | `.claude/rules/` |
-| general.md | rule | `.claude/rules/` |
-| code-reviewer | agent | `.claude/agents/` |
-| code-debugger | agent | `.claude/agents/` |
-| invent-technique | project skill | `.claude/skills/invent-technique/` |
 | CLAUDE.md | project instructions | repo root |
 | CAPABILITY_INVENTORY.md | doc | `eda-platform/docs/management/` |
 | SKILL_ROUTING_MATRIX.md | doc | `eda-platform/docs/management/` |
 | CAPABILITY_USAGE_POLICY.md | doc | `eda-platform/docs/management/` |
 | MISSION_TEMPLATE.md | doc | `eda-platform/docs/missions/` |
 
-## Session skills (plugins available this session — verify before relying)
+Verified in this session: no project `.claude/` directory/rules/agents/skills and no
+global `~/.claude/` files were present.
 
-Superpowers: brainstorming, writing-plans, test-driven-development, systematic-debugging,
-verification-before-completion, dispatching-parallel-agents, receiving/requesting-code-review,
-finishing-a-development-branch, subagent-driven-development, using-git-worktrees.
-ECC: cpp-review, cpp-build, cpp-test, orch-*, code-review, security-review, feature-dev, plus
-many other `ecc:*` skills.
-Builtin: security-review, simplify, loop, run, init, plugin-authoring, update-config, keybindings-help,
-code-review, workflow-authoring, claude-api, dataviz.
+## Session skills
+
+Available skills are supplied by the session harness; see its current skill list.
+No coverage-specific skill or plugin was available in this session.
 
 ## MCP servers / tools (this session)
 
-- chrome-devtools (browser automation — for GUI/E2E later)
-- ECC chrome-devtools plugin
+- GitHub MCP, Playwright, sandbox, and computer-use servers were available.
+- No registered workflows were available.
+- No `parallel_validation`, standalone code-review/CodeQL validation, or local secret-scanning
+  tool was available in the session.
 
 ## Agents (subagent types)
 
-`claude`, `general-purpose`, `Explore`, `Plan`, `code-reviewer`, `code-debugger`,
-`claude-code-guide`, and `ecc:*` reviewers (cpp-reviewer, etc.).
+Session agents include `explore`, `general-purpose`, `code-review`, `research`, and
+`security-review`; the `code-review` agent was used for this session's coverage change.
 
 ## Not present / unverified (report, do not assume)
 
+- CMake is not installed in the current environment; full CMake/CTest runs are unavailable.
 - GUI tooling (Qt) — not installed; Phase F not started.
 - Verilator — not installed; external-process boundary only (GPLv2).
 - LLVM — not installed; `DEV_SIL_BACKEND_STUB` active.
-- No global `~/.claude` config was modified this session.

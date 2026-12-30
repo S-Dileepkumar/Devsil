@@ -12,6 +12,7 @@
 #include "sqlite3.h"
 #include <gtest/gtest.h>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -67,6 +68,15 @@ std::unique_ptr<ir::Stmt> mk_nba(const std::string& t,
     return s;
 }
 
+std::unique_ptr<ir::Stmt> mk_if(std::unique_ptr<ir::Expr> cond,
+                                std::unique_ptr<ir::Stmt> then_stmt) {
+    auto s = std::make_unique<ir::Stmt>();
+    s->kind = ir::StmtKind::If;
+    s->cond = std::move(cond);
+    s->then_stmt = std::move(then_stmt);
+    return s;
+}
+
 template <typename... Args>
 std::vector<std::unique_ptr<ir::Stmt>> stmts(Args&&... a) {
     std::vector<std::unique_ptr<ir::Stmt>> v;
@@ -95,6 +105,21 @@ int db_int(const std::string& path, const char* sql, int def = 0) {
 }  // namespace
 
 TEST(CoverageIntegrationTest, EndToEndRunWritesDbAndReport) {
+    const auto temp_dir = std::filesystem::temp_directory_path();
+    const std::string source_path = (temp_dir / "cov_e2e.sv").string();
+    {
+        std::ofstream source(source_path);
+        ASSERT_TRUE(source.is_open());
+        source << "module top;\n"
+               << "  logic clk;\n"
+               << "  <unsafe>& source;\n"
+               << "  logic [3:0] count;\n"
+               << "  initial begin\n"
+               << "    clk = 0;\n"
+               << "  end\n"
+               << "endmodule\n";
+    }
+
     ir::CompileUnit unit;
     unit.top_module_name = "top";
     auto& mod = unit.modules.emplace("top", ir::IRModule()).first->second;
@@ -106,7 +131,7 @@ TEST(CoverageIntegrationTest, EndToEndRunWritesDbAndReport) {
     ir::ProceduralBlock init;
     init.type = ir::BlockType::Initial;
     init.body_ir = "init";
-    init.loc = {"counter.sv", 3, 0};
+    init.loc = {source_path, 3, 0};
     init.body = stmts(
         mk_assign("top.clk", mk_const(0, 1)),
         mk_assign("top.count", mk_const(0, 4)),
@@ -118,13 +143,13 @@ TEST(CoverageIntegrationTest, EndToEndRunWritesDbAndReport) {
     ff.type = ir::BlockType::AlwaysFF;
     ff.sensitivity_list = {"posedge clk"};
     ff.body_ir = "ff";
-    ff.loc = {"counter.sv", 8, 0};
-    ff.body = stmts(mk_nba("top.count",
-        mk_bin('+', mk_var("top.count", 4), mk_const(1, 4), 4)));
+    ff.loc = {source_path, 8, 0};
+    ff.body = stmts(mk_if(mk_const(1), mk_nba("top.count",
+        mk_bin('+', mk_var("top.count", 4), mk_const(1, 4), 4))));
     mod.procedural_blocks.push_back(std::move(ff));
 
-    const std::string db_path =
-        (std::filesystem::temp_directory_path() / "cov_e2e.db").string();
+    const std::string db_path = (temp_dir / "cov_e2e.db").string();
+    const std::string html_path = (temp_dir / "cov_e2e.html").string();
     std::error_code ec;
     std::filesystem::remove(db_path, ec);
 
@@ -137,18 +162,26 @@ TEST(CoverageIntegrationTest, EndToEndRunWritesDbAndReport) {
     cfg.sim_duration_ns = 10;
     cfg.coverage_enabled = true;
     cfg.coverage_output = db_path;
+    cfg.coverage_branch = true;
 
     SimResult result = sim->run(cfg);
     EXPECT_EQ(result.status, SimResult::Status::Pass);
     ASSERT_TRUE(std::filesystem::exists(db_path)) << "coverage DB written";
 
-    // Per-(file,line) aggregation: 3 init assigns share counter.sv:3 (one row,
-    // hits summed to 3); ff NBA is counter.sv:8 (hits 1, posedge fired at t=0).
+    // Per-(file,line) aggregation: 3 init assigns share line 3. The if and
+    // nested NBA share line 8. The constant true condition covers one arm.
     EXPECT_EQ(db_int(db_path, "SELECT COUNT(*) FROM line_hits"), 2);
     EXPECT_EQ(db_int(db_path,
         "SELECT hits FROM line_hits WHERE line=3"), 3);
     EXPECT_EQ(db_int(db_path,
-        "SELECT hits FROM line_hits WHERE line=8"), 1);
+        "SELECT hits FROM line_hits WHERE line=8"), 2);
+    EXPECT_EQ(db_int(db_path,
+        "SELECT true_hits FROM branch_hits"), 1);
+    EXPECT_EQ(db_int(db_path,
+        "SELECT false_hits FROM branch_hits"), 0);
+    EXPECT_EQ(result.coverage.branch_arms_hit, 1u);
+    EXPECT_EQ(result.coverage.branch_arms_total, 2u);
+    EXPECT_DOUBLE_EQ(result.coverage.branch_coverage_pct, 50.0);
     // clk 0->1 flips bit 0; count 0->1 flips bit 0 -> toggles recorded.
     EXPECT_EQ(db_int(db_path, "SELECT SUM(toggles) FROM bit_toggles"), 2);
 
@@ -156,11 +189,31 @@ TEST(CoverageIntegrationTest, EndToEndRunWritesDbAndReport) {
     const auto rep = devsil::cli::read_coverage_db(db_path);
     EXPECT_TRUE(rep.db_openable);
     EXPECT_GT(rep.covered_lines, 0);
+    ASSERT_EQ(rep.branches.size(), 1u);
+    EXPECT_EQ(rep.branches.front().true_hits, 1u);
+    EXPECT_EQ(rep.branches.front().false_hits, 0u);
     const std::string text = devsil::cli::format_report(rep, db_path);
     EXPECT_NE(text.find("Line Coverage"), std::string::npos);
-    EXPECT_NE(text.find("lines covered"), std::string::npos);
+    EXPECT_NE(text.find("locations covered"), std::string::npos);
+
+    ASSERT_TRUE(devsil::cli::write_html_report(
+        rep, db_path, html_path, "test-version", true,
+        result.coverage.branch_arms_hit, result.coverage.branch_arms_total));
+    std::ifstream html_file(html_path);
+    ASSERT_TRUE(html_file.is_open());
+    const std::string html((std::istreambuf_iterator<char>(html_file)),
+                           std::istreambuf_iterator<char>());
+    EXPECT_NE(html.find("test-version"), std::string::npos);
+    EXPECT_NE(html.find("cov_e2e.sv"), std::string::npos);
+    EXPECT_NE(html.find("&lt;unsafe&gt;&amp;"), std::string::npos);
+    EXPECT_NE(html.find("Decision ID"), std::string::npos);
+    EXPECT_NE(html.find("Not collected"), std::string::npos);
+    EXPECT_NE(html.find("window.print()"), std::string::npos);
+    EXPECT_NE(html.find("coverage-search"), std::string::npos);
 
     std::filesystem::remove(db_path, ec);
+    std::filesystem::remove(html_path, ec);
+    std::filesystem::remove(source_path, ec);
 }
 
 TEST(CoverageIntegrationTest, DisabledCoverageWritesNothing) {
@@ -191,6 +244,21 @@ TEST(CoverageIntegrationTest, DisabledCoverageWritesNothing) {
 
     EXPECT_FALSE(std::filesystem::exists(db_path))
         << "no DB when coverage disabled";
+}
+
+TEST(CoverageIntegrationTest, RejectsDatabaseWithoutCoverageSchema) {
+    const std::string db_path =
+        (std::filesystem::temp_directory_path() / "cov_invalid_schema.db").string();
+    std::error_code ec;
+    std::filesystem::remove(db_path, ec);
+    sqlite3* db = nullptr;
+    ASSERT_EQ(sqlite3_open(db_path.c_str(), &db), SQLITE_OK);
+    ASSERT_EQ(sqlite3_close(db), SQLITE_OK);
+
+    const auto report = devsil::cli::read_coverage_db(db_path);
+    EXPECT_FALSE(report.db_openable);
+    EXPECT_FALSE(report.error_message.empty());
+    std::filesystem::remove(db_path, ec);
 }
 
 }  // namespace runtime
