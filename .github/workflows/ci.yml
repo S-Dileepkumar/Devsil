@@ -110,7 +110,7 @@ jobs:
           rm -rf /tmp/slang /tmp/slang-build
 
       - name: Configure CMake (with real Slang)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=TRUE
 
       - name: Build (with real Slang)
         run: cmake --build build -j"$(nproc)"
