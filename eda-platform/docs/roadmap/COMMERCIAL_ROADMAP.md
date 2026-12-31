@@ -45,6 +45,25 @@
 | **T-047** | **LLVM `--4state` & Benchmark vs. Verilator** | Add 4-state `x_mask`/`z_mask` lowering and cross-module hierarchy to `llvm_machine_emitter.cc`; publish repeatable `--sim compiled` vs. `--sim verilator` speed benchmarks. |
 | **T-048** | **Slang-AST Linter & Compliance Closure** | Upgrade `sv_linter.cc` checks to leverage Slang AST (CDC, inferred latch, width truncation, unused signals); close remaining `6` `sv-tests` timescale-mismatch failures and `sequences` (`0/6`) concurrent SVA expressions. |
 
+### Phase E — CLI Observability & Coverage Interoperability (T-050–T-055; PLANNING)
+
+This phase is planned work informed by Xezim's public CLI/reporting patterns; it is not
+implemented or approved for execution. Keep the work clean-room and preserve DevSil's
+Apache-2.0 licensing and existing GPLv2 process boundary.
+
+| Task ID | Milestone | Scope & Exit Criteria |
+|---|---|---|
+| **T-050** | **Mission plan / integration umbrella** | Coordinate child tasks T-051–T-055 under `MISSION_T-050.md`; GATE 2 approval is required before implementation. |
+| **T-051** | **Opt-in machine-readable run statistics** | Add an opt-in JSON footer with schema version, wall time, CPU time, peak RSS, and simulation time when available. Emit one JSON object on one line without changing default output; omit measurements unavailable on the host. |
+| **T-052** | **Truthful coverage availability** | Preserve the distinction between measured zero and uncollected/unavailable. No unsupported covergroup, coverpoint, cross, bin, expression, condition, function, path, or FSM result may be represented as a measured zero. |
+| **T-053** | **UCIS 1.0 XML coverage export** | Export eligible, source-backed data from the existing SQLite database. Validate XML escaping and input/error handling; do not invent source IDs, bins, or samples. Depends on the T-052 availability contract. |
+| **T-054** | **Explicit CLI execution modes** | Add `--parse`, `--compile`, and `--simulate` with tested stage boundaries. A positional invocation without a mode remains report-only; existing `--sim` behavior remains compatible. |
+| **T-055** | **Opt-in transcript capture** | Add `--tee <file>` while retaining normal console routing and exit behavior; report file-write failures. Coordinate shared CLI output plumbing with T-054. |
+
+**Exit gate:** focused CTest coverage must verify output compatibility, JSON shape and
+availability, UCIS data fidelity, unsupported-metric handling, mode selection, and transcript
+failure behavior before any child task is marked complete.
+
 ---
 
 ## 3. Long-Term — `v1.0.0` Commercial Readiness

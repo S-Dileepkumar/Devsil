@@ -262,3 +262,11 @@
   user-local installation, PATH setup, and CLI examples. Installed a lowercase
   `devsil` launcher while retaining `DevSil`; added `--help`/`-h` and a CI package
   smoke check. Full CMake/CTest validation is unavailable because CMake is absent.
+
+### Minor: T-050 CLI & Coverage Interoperability Planning (Dec 31, 2026)
+- **Skills/agents/plugins**: no matching skill or agent was applicable; none used.
+- **Tools**: repository documentation reads/edits and public Xezim README inspection.
+- **Outcome**: Added a GATE-2-pending mission plan for opt-in JSON run statistics, UCIS 1.0
+  export, explicit CLI modes, transcript capture, and a cross-format coverage-availability
+  contract. Recorded child tasks T-051–T-055 in the task board and both v0.3/Commercial
+  roadmaps. No implementation or validation evidence is claimed.

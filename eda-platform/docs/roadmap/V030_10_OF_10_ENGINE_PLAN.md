@@ -59,6 +59,23 @@ Every remaining CLI flag gets real runtime behavior + CTest:
 - `--trace-saif` (toggle-count SAIF writer alongside VCD/FST)
 - `src/gui/waveform_viewer.html`: direct binary `.fst` decoding + click-to-source cross-probing from `X`/assert failures.
 
+### Phase 6 — CLI Observability & Coverage Interoperability (**T-050–T-055**, *PLANNING*)
+This phase is planned only and requires GATE 2 approval before implementation. It adapts
+useful public patterns from Xezim without copying implementation code or changing DevSil's
+license boundaries.
+1. **T-051:** Add opt-in, schema-versioned, one-line JSON run statistics (wall time, CPU time,
+   peak RSS, and simulation time when available); preserve all default output.
+2. **T-052:** Enforce the reporting contract that a measured zero differs from unavailable or
+   uncollected data; never claim unsupported covergroup or expression metrics.
+3. **T-053:** Export measured, source-backed SQLite coverage to UCIS 1.0 XML. Depend on T-052;
+   omit unsupported/untraceable records rather than manufacturing IDs, bins, or hits.
+4. **T-054:** Add `--parse`, `--compile`, and `--simulate` with tested stage boundaries while
+   retaining positional report-only behavior and existing `--sim` usage.
+5. **T-055:** Add opt-in `--tee <file>` transcript capture without changing console output or
+   exit behavior; surface file-write failures.
+6. Gate completion on focused CTest coverage for compatibility, serialization, truthful
+   coverage availability, mode selection, and transcript errors.
+
 ---
 
 ## 3. Quality Gate for Every Task
