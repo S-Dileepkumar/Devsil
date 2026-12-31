@@ -271,137 +271,309 @@ bool write_html_report(const CoverageReport& report,
               static_cast<double>(branch_arms_total);
     const std::string generated = generation_time_utc();
 
+    auto fmt_pct = [](double pct) -> std::string {
+        std::ostringstream s;
+        s << std::fixed << std::setprecision(1) << pct << "%";
+        return s.str();
+    };
+    const std::string lc_summary = report.total_lines == 0 ? "n/d" : fmt_pct(report.line_pct);
+    const std::string bc_summary =
+        (!branch_coverage_enabled || branch_arms_total == 0) ? "n/d" : fmt_pct(branch_pct);
+    const std::string tc_summary =
+        report.signals_toggled == 0 ? "n/d" : (std::to_string(report.signals_toggled) + "b");
+    const std::string ac_summary =
+        report.total_assertions == 0
+            ? "n/d"
+            : (std::to_string(report.assertion_pass) + "/" + std::to_string(report.total_assertions));
+
+    auto file_counts = [](const CoverageFileReport& file) {
+        size_t total = 0, covered = 0;
+        for (const auto& [ln, m] : file.lines) {
+            (void)ln;
+            if (!m.instrumented) continue;
+            ++total;
+            if (m.hits > 0) ++covered;
+        }
+        return std::pair<size_t, size_t>{covered, total};
+    };
+
     out << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>DevSil Coverage Report</title><style>"
-        << ":root{color-scheme:light;--ink:#172033;--muted:#667085;--line:#dce3ed;"
-        << "--panel:#fff;--page:#f3f6fa;--green:#16803c;--green-bg:#e7f6ec;"
-        << "--yellow:#9a6700;--yellow-bg:#fff4ce;--red:#b42318;--red-bg:#feeceb;"
-        << "--blue:#175cd3}*{box-sizing:border-box}body{margin:0;background:var(--page);"
-        << "color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}"
-        << "header{background:linear-gradient(120deg,#32106e,#6d28d9);color:#fff;padding:2rem}"
-        << "header p{color:#e9ddff;margin:.3rem 0}.wrap{max-width:1440px;margin:1.5rem auto;"
-        << "padding:0 1rem}.cards{display:grid;"
-        << "grid-template-columns:repeat(auto-fit,minmax(190px,1fr));"
-        << "gap:1rem;margin-bottom:1rem}.card,section,.file{background:var(--panel);"
-        << "border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 6px #10203a0a}"
-        << ".card{padding:1rem}.card .label{color:var(--muted);font-size:.82rem}"
-        << ".card strong{display:block;font-size:1.55rem;margin-top:.2rem}"
-        << ".high{color:var(--green)}.medium{color:var(--yellow)}.low{color:var(--red)}"
-        << ".unavailable{color:var(--muted)}section{padding:1rem 1.25rem;margin:1rem 0}"
-        << "h1{margin:0;font-size:2rem}h2{margin:.1rem 0 1rem;font-size:1.35rem}"
-        << "h3{margin:.2rem 0 .6rem}p{margin:.5rem 0}.meta{font-size:.9rem;color:#eee}"
-        << ".toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin:.7rem 0 1rem}"
-        << "input,select,button{font:inherit;border:1px solid var(--line);border-radius:6px;"
-        << "padding:.55rem .7rem;background:#fff;color:var(--ink)}button{cursor:pointer}"
-        << ".file{margin:.75rem 0;overflow:hidden}.file summary{cursor:pointer;padding:.85rem 1rem;"
-        << "font-weight:650;background:#f8fafc}.file-body{padding:.75rem 1rem;overflow:auto}"
-        << "table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{padding:.5rem .65rem;"
-        << "border-bottom:1px solid var(--line);text-align:left;vertical-align:top}"
-        << "th{position:sticky;top:0;background:#f8fafc}.source{font:13px/1.5 ui-monospace,"
-        << "SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}"
-        << ".line-no{color:var(--muted);text-align:right;width:4.5rem}"
-        << ".covered{background:var(--green-bg)}"
-        << ".uncovered{background:var(--red-bg)}.not-instrumented{color:#738096}"
-        << ".badge{display:inline-block;border-radius:999px;padding:.12rem .5rem;font-size:.78rem;"
-        << "font-weight:650}.badge.covered{color:var(--green)}.badge.uncovered{color:var(--red)}"
-        << ".badge.not-instrumented{color:var(--muted);background:#eef1f5}"
-        << ".notice{border-left:4px solid"
-        << " #d97706;background:#fff8e8;padding:.8rem 1rem}.error{color:var(--red)}"
-        << ".actions{display:flex;gap:.6rem;justify-content:flex-end;margin-bottom:.75rem}"
-        << "footer{text-align:center;color:var(--muted);padding:1.5rem}"
-        << "@media print{body{background:#fff;font-size:10pt}.wrap{max-width:none;margin:0}"
-        << ".toolbar,.actions{display:none}.card,.file,section{box-shadow:none;break-inside:avoid}"
-        << ".file>summary{background:#fff}.file:not([open])>.file-body{display:block}"
-        << "header{background:#fff;color:#111;border-bottom:2px solid #333}header p{color:#333}}"
-        << "</style></head><body><header><h1>DevSil Coverage Report</h1>"
-        << "<p>Simulation coverage data with explicit instrumentation boundaries</p>"
-        << "<p class=\"meta\">Generated " << html_escape(generated)
-        << " · DevSil " << html_escape(tool_version) << " · Database "
-        << html_escape(db_path) << "</p></header><main class=\"wrap\">";
+        << "<title>DevSil Coverage Browser</title><style>"
+        << ":root{color-scheme:light;--bg:#edf1f5;--panel:#fff;--panel-alt:#f6f8fb;"
+        << "--border:#cbd5e1;--border-soft:#e2e8f0;--ink:#142033;--muted:#64748b;"
+        << "--brand:#312e81;--brand-2:#4f46e5;--accent:#1d4ed8;"
+        << "--cov-bg:#c6f0c2;--cov-ink:#14532d;--part-bg:#fef3c7;--part-ink:#92400e;"
+        << "--unc-bg:#fecaca;--unc-ink:#991b1b;--na-bg:#f1f5f9;--na-ink:#64748b}"
+        << "*{box-sizing:border-box}html,body{height:100%;margin:0}"
+        << "body{background:var(--bg);color:var(--ink);"
+        << "font:13px/1.42 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;"
+        << "display:flex;flex-direction:column}"
+        << ".topbar{background:linear-gradient(90deg,var(--brand),var(--brand-2));color:#fff;"
+        << "padding:.55rem .9rem;display:flex;flex-wrap:wrap;align-items:center;"
+        << "justify-content:space-between;gap:.6rem;border-bottom:2px solid #1e1b4b}"
+        << ".brand{display:flex;align-items:baseline;gap:.6rem}"
+        << ".brand h1{margin:0;font-size:1.05rem;font-weight:700;letter-spacing:.01em}"
+        << ".brand span{font-size:.78rem;color:#e0e7ff}"
+        << ".rollup{font:600 12px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;"
+        << "background:#ffffff1f;border:1px solid #ffffff33;padding:.3rem .55rem;border-radius:5px}"
+        << ".top-actions{display:flex;align-items:center;gap:.5rem;font-size:.78rem;color:#e0e7ff}"
+        << ".top-actions button{background:#fff;color:var(--brand);border:1px solid #c7d2fe;"
+        << "border-radius:4px;padding:.25rem .6rem;font:600 12px/1.2 inherit;cursor:pointer}"
+        << ".workbench{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr);"
+        << "min-height:0;overflow:hidden}"
+        << ".sidebar{background:var(--panel);border-right:1px solid var(--border);"
+        << "display:flex;flex-direction:column;min-height:0}"
+        << ".side-pane{display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--border)}"
+        << ".side-pane.design{flex:0 0 38%}.side-pane.hierarchy{flex:1}"
+        << ".pane-title{background:var(--panel-alt);border-bottom:1px solid var(--border-soft);"
+        << "padding:.32rem .6rem;font-weight:700;font-size:12px;color:#334155;"
+        << "display:flex;justify-content:space-between;align-items:center}"
+        << ".pane-body{overflow:auto;padding:.35rem .4rem;flex:1}"
+        << ".tree-list{list-style:none;margin:0;padding:0}"
+        << ".tree-list ul{list-style:none;margin:0;padding-left:.95rem;border-left:1px dotted #cbd5e1}"
+        << ".tree-node{display:flex;align-items:center;justify-content:space-between;gap:.4rem;"
+        << "padding:.22rem .35rem;border-radius:3px;cursor:pointer;font-size:12px}"
+        << ".tree-node:hover{background:#eff6ff}.tree-node.active{background:#dbeafe;font-weight:600}"
+        << ".tree-node .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+        << ".tree-node .pct{font:600 11px/1 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}"
+        << ".side-tabs{display:flex;flex-wrap:wrap;background:#e8edf3;border-top:1px solid var(--border)}"
+        << ".side-tab{flex:1 0 auto;border:0;border-right:1px solid var(--border);"
+        << "background:transparent;padding:.36rem .45rem;font-size:11px;font-weight:600;"
+        << "color:#334155;cursor:pointer}.side-tab:hover{background:#f8fafc}"
+        << ".side-tab.active{background:var(--panel);color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}"
+        << ".main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel)}"
+        << ".doc-tabs{display:flex;flex-wrap:wrap;background:#e8edf3;border-bottom:1px solid var(--border);padding:0 .3rem}"
+        << ".doc-tab{border:1px solid transparent;border-bottom:0;background:transparent;"
+        << "padding:.42rem .75rem;margin-top:.22rem;font-size:12px;font-weight:600;"
+        << "color:#475569;cursor:pointer;border-radius:4px 4px 0 0}"
+        << ".doc-tab:hover{background:#f1f5f9}.doc-tab.active{background:var(--panel);"
+        << "color:var(--ink);border-color:var(--border);position:relative;top:1px}"
+        << ".toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;"
+        << "padding:.45rem .7rem;background:var(--panel-alt);border-bottom:1px solid var(--border-soft)}"
+        << ".toolbar input,.toolbar select,.toolbar button{font:inherit;font-size:12px;"
+        << "border:1px solid var(--border);border-radius:4px;padding:.28rem .5rem;background:#fff;color:var(--ink)}"
+        << ".toolbar button{cursor:pointer}.toolbar input[type=search]{min-width:220px;flex:1}"
+        << ".pane-content{flex:1;overflow:auto;padding:.75rem}"
+        << ".tab-panel{display:none}.tab-panel.active{display:block}"
+        << ".cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.6rem;margin-bottom:.8rem}"
+        << ".card{border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;background:var(--panel)}"
+        << ".card .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}"
+        << ".card strong{display:block;font-size:1.3rem;margin:.15rem 0}"
+        << ".bar{height:6px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:.3rem}"
+        << ".bar>span{display:block;height:100%}.bar .high{background:#16a34a}.bar .medium{background:#d97706}.bar .low{background:#dc2626}"
+        << ".high{color:var(--cov-ink)}.medium{color:var(--part-ink)}.low{color:var(--unc-ink)}.unavailable{color:var(--muted)}"
+        << ".notice{border-left:4px solid #d97706;background:#fffbeb;border:1px solid #fde68a;"
+        << "border-left-width:4px;padding:.55rem .75rem;margin:.5rem 0 .75rem;border-radius:4px}"
+        << ".error{color:var(--unc-ink)}"
+        << "table{border-collapse:collapse;width:100%;font-size:12px;background:#fff}"
+        << "th,td{border:1px solid var(--border-soft);padding:.3rem .5rem;text-align:left;vertical-align:top}"
+        << "th{background:#f1f5f9;font-weight:700;position:sticky;top:0;z-index:1;white-space:nowrap}"
+        << "th.sortable{cursor:pointer}th.sortable:hover{background:#e2e8f0}"
+        << ".num{text-align:right;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}"
+        << ".status-cell{font-weight:700;text-align:center;white-space:nowrap}"
+        << ".covered,.status-cell.covered{background:var(--cov-bg);color:var(--cov-ink)}"
+        << ".partial,.status-cell.partial{background:var(--part-bg);color:var(--part-ink)}"
+        << ".uncovered,.status-cell.uncovered{background:var(--unc-bg);color:var(--unc-ink)}"
+        << ".not-instrumented,.status-cell.na{background:var(--na-bg);color:var(--na-ink)}"
+        << ".group-row td{background:#9ad898;color:#0f3d14;font-weight:700}"
+        << ".file{border:1px solid var(--border);border-radius:5px;margin:.6rem 0;overflow:hidden}"
+        << ".file>summary{cursor:pointer;padding:.45rem .7rem;background:#eef2f7;font-weight:700;"
+        << "display:flex;justify-content:space-between;gap:.6rem}"
+        << ".file-body{overflow:auto}"
+        << ".source{font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}"
+        << ".line-no{color:var(--muted);text-align:right;width:3.6rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}"
+        << ".badge{display:inline-block;border-radius:3px;padding:.06rem .35rem;font-size:11px;font-weight:700}"
+        << ".badge.covered{background:var(--cov-bg);color:var(--cov-ink)}"
+        << ".badge.uncovered{background:var(--unc-bg);color:var(--unc-ink)}"
+        << ".badge.not-instrumented{background:var(--na-bg);color:var(--na-ink)}"
+        << "footer{background:var(--panel-alt);border-top:1px solid var(--border);padding:.3rem .8rem;"
+        << "font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:.6rem}"
+        << "@media(max-width:900px){.workbench{grid-template-columns:1fr;overflow:auto}.sidebar{border-right:0;border-bottom:1px solid var(--border)}.side-pane.design,.side-pane.hierarchy{flex:none;max-height:220px}}"
+        << "@media print{html,body{height:auto;display:block;background:#fff;font-size:9.5pt}"
+        << ".sidebar,.toolbar,.top-actions,.doc-tabs{display:none!important}"
+        << ".workbench{display:block;overflow:visible}.pane-content{overflow:visible;padding:0}"
+        << ".tab-panel{display:block!important;margin-bottom:1rem;page-break-inside:avoid}"
+        << ".file:not([open])>.file-body{display:block}.topbar{background:#fff;color:#111;border-bottom:2px solid #111}"
+        << ".brand span,.rollup{color:#111;background:#eee;border-color:#ccc}}"
+        << "</style></head><body>";
+
+    out << "<header class=\"topbar\"><div class=\"brand\"><h1>DevSil Coverage Browser</h1>"
+        << "<span>DevSil " << html_escape(tool_version) << " · " << html_escape(db_path)
+        << "</span></div><div class=\"rollup\">Cumulative : LC " << html_escape(lc_summary)
+        << " : BC " << html_escape(bc_summary)
+        << " : TC " << html_escape(tc_summary)
+        << " : AC " << html_escape(ac_summary)
+        << " : FC n/d</div><div class=\"top-actions\"><span>" << html_escape(generated)
+        << "</span><button onclick=\"window.print()\">Print / Save PDF</button></div></header>";
 
     if (!report.db_openable) {
-        out << "<section><h2 class=\"error\">Coverage database unavailable</h2>"
-            << "<p>" << html_escape(report.error_message)
-            << ". No coverage score "
-            << "is inferred.</p></section>";
+        out << "<main class=\"pane-content\"><div class=\"notice\"><h2 class=\"error\">"
+            << "Coverage database unavailable</h2><p>" << html_escape(report.error_message)
+            << ". No coverage score is inferred.</p></div></main>";
     } else {
-        out << "<div class=\"actions\"><button onclick=\"window.print()\">Print / Save PDF</button>"
-            << "</div><div class=\"cards\">";
-        out << "<article class=\"card\"><span class=\"label\">Instrumented source locations</span>";
+        // Left split-pane EDA browser sidebar
+        out << "<div class=\"workbench\"><aside class=\"sidebar\">"
+            << "<div class=\"side-pane design\"><div class=\"pane-title\"><span>Design</span>"
+            << "<span>" << report.files.size() << " files</span></div>"
+            << "<div class=\"pane-body\"><ul class=\"tree-list\">"
+            << "<li><div class=\"tree-node active\" data-tab=\"summary\" data-file=\"\">"
+            << "<span class=\"lbl\">▾ Σ Cumulative</span>"
+            << "<span class=\"pct " << (report.total_lines ? coverage_level(report.line_pct) : "unavailable")
+            << "\">" << html_escape(lc_summary) << "</span></div><ul>";
+        for (const auto& file : report.files) {
+            const auto [cov, tot] = file_counts(file);
+            const double fpct = tot == 0 ? 0.0 : (100.0 * cov) / tot;
+            const std::string fshort = std::filesystem::path(file.path).filename().string();
+            out << "<li><div class=\"tree-node\" data-tab=\"statement\" data-file=\""
+                << html_escape(file.path) << "\" title=\"" << html_escape(file.path) << "\">"
+                << "<span class=\"lbl\">├─ " << html_escape(fshort) << "</span>"
+                << "<span class=\"pct " << (tot ? coverage_level(fpct) : "unavailable") << "\">"
+                << (tot ? fmt_pct(fpct) : "n/d") << "</span></div></li>";
+        }
+        out << "</ul></li></ul></div></div>"
+            << "<div class=\"side-pane hierarchy\"><div class=\"pane-title\">"
+            << "<span>Hierarchy / Units</span><span>Metrics</span></div>"
+            << "<div class=\"pane-body\"><ul class=\"tree-list\">"
+            << "<li><div class=\"tree-node\" data-tab=\"statement\"><span class=\"lbl\">▾ Statement / Line</span>"
+            << "<span class=\"pct\">" << html_escape(lc_summary) << "</span></div></li>"
+            << "<li><div class=\"tree-node\" data-tab=\"branch\"><span class=\"lbl\">├─ Branch / Decision</span>"
+            << "<span class=\"pct\">" << html_escape(bc_summary) << "</span></div></li>"
+            << "<li><div class=\"tree-node\" data-tab=\"toggle\"><span class=\"lbl\">├─ Bit Toggles</span>"
+            << "<span class=\"pct\">" << html_escape(tc_summary) << "</span></div></li>"
+            << "<li><div class=\"tree-node\" data-tab=\"assertions\"><span class=\"lbl\">├─ Assertions</span>"
+            << "<span class=\"pct\">" << html_escape(ac_summary) << "</span></div></li>"
+            << "<li><div class=\"tree-node\" data-tab=\"covergroup\"><span class=\"lbl\">├─ Covergroup (FC)</span>"
+            << "<span class=\"pct unavailable\">n/d</span></div></li>"
+            << "<li><div class=\"tree-node\" data-tab=\"guidelines\"><span class=\"lbl\">└─ Guidelines &amp; Refs</span>"
+            << "<span class=\"pct\">IEEE</span></div></li>"
+            << "</ul></div></div>"
+            << "<nav class=\"side-tabs\" aria-label=\"Coverage metric tabs\">"
+            << "<button class=\"side-tab active\" data-tab=\"summary\">Summary</button>"
+            << "<button class=\"side-tab\" data-tab=\"statement\">Statement</button>"
+            << "<button class=\"side-tab\" data-tab=\"branch\">Branch</button>"
+            << "<button class=\"side-tab\" data-tab=\"toggle\">Toggle</button>"
+            << "<button class=\"side-tab\" data-tab=\"covergroup\">Covergroup</button>"
+            << "<button class=\"side-tab\" data-tab=\"assertions\">Assertions</button>"
+            << "</nav></aside>";
+
+        // Right main workspace
+        out << "<main class=\"main\">"
+            << "<div class=\"doc-tabs\" role=\"tablist\">"
+            << "<button class=\"doc-tab active\" data-tab=\"summary\" role=\"tab\">Summary</button>"
+            << "<button class=\"doc-tab\" data-tab=\"statement\" role=\"tab\">Statement / Line</button>"
+            << "<button class=\"doc-tab\" data-tab=\"branch\" role=\"tab\">Branch</button>"
+            << "<button class=\"doc-tab\" data-tab=\"toggle\" role=\"tab\">Toggle</button>"
+            << "<button class=\"doc-tab\" data-tab=\"assertions\" role=\"tab\">Assertions</button>"
+            << "<button class=\"doc-tab\" data-tab=\"covergroup\" role=\"tab\">Covergroup</button>"
+            << "<button class=\"doc-tab\" data-tab=\"guidelines\" role=\"tab\">Guidelines</button>"
+            << "</div>"
+            << "<div class=\"toolbar\">"
+            << "<input id=\"coverage-search\" type=\"search\" placeholder=\"Search files, locations, source lines, or IDs...\" aria-label=\"Search coverage\">"
+            << "<select id=\"coverage-filter\" aria-label=\"Filter line status\">"
+            << "<option value=\"all\">All states</option>"
+            << "<option value=\"covered\">Covered</option>"
+            << "<option value=\"uncovered\">Uncovered</option>"
+            << "<option value=\"not-instrumented\">Not instrumented</option></select>"
+            << "<button type=\"button\" id=\"btn-expand\">Expand All</button>"
+            << "<button type=\"button\" id=\"btn-collapse\">Collapse All</button>"
+            << "</div><div class=\"pane-content\">";
+
+        // TAB 1: SUMMARY
+        out << "<section class=\"tab-panel active\" id=\"tab-summary\"><div class=\"cards\">";
+        out << "<article class=\"card\"><span class=\"label\">Instrumented Lines</span>";
         if (report.total_lines == 0) {
-            out << "<strong class=\"unavailable\">N/A</strong>"
-                << "<span>No instrumented locations</span></article>";
+            out << "<strong class=\"unavailable\">N/A</strong><span>No instrumented locations</span></article>";
         } else {
             out << "<strong class=\"" << coverage_level(report.line_pct) << "\">"
                 << report.covered_lines << " / " << report.total_lines << "</strong>"
-                << "<span>" << std::fixed << std::setprecision(1)
-                << report.line_pct << "% hit</span></article>";
+                << "<span>" << html_escape(lc_summary) << " covered</span>"
+                << "<div class=\"bar\"><span class=\"" << coverage_level(report.line_pct)
+                << "\" style=\"width:" << std::fixed << std::setprecision(1) << report.line_pct
+                << "%\"></span></div></article>";
         }
-        out << "<article class=\"card\"><span class=\"label\">Branch arms</span><strong class=\"";
-        if (!branch_coverage_enabled || branch_arms_total == 0)
-            out << "unavailable\">N/A</strong><span>"
-                << (branch_coverage_enabled ? "No branch points" : "Not enabled")
-                << "</span></article>";
-        else
-            out << coverage_level(branch_pct) << "\">" << branch_arms_hit << " / "
-                << branch_arms_total << "</strong><span>" << std::fixed
-                << std::setprecision(1) << branch_pct << "% hit</span></article>";
-        out << "<article class=\"card\"><span class=\"label\">Assertion sites</span><strong>"
+        out << "<article class=\"card\"><span class=\"label\">Branch Arms</span>";
+        if (!branch_coverage_enabled || branch_arms_total == 0) {
+            out << "<strong class=\"unavailable\">N/A</strong><span>"
+                << (branch_coverage_enabled ? "No branch points" : "Not enabled") << "</span></article>";
+        } else {
+            out << "<strong class=\"" << coverage_level(branch_pct) << "\">"
+                << branch_arms_hit << " / " << branch_arms_total << "</strong>"
+                << "<span>" << html_escape(bc_summary) << " covered</span>"
+                << "<div class=\"bar\"><span class=\"" << coverage_level(branch_pct)
+                << "\" style=\"width:" << std::fixed << std::setprecision(1) << branch_pct
+                << "%\"></span></div></article>";
+        }
+        out << "<article class=\"card\"><span class=\"label\">Assertion Sites</span><strong>"
             << report.total_assertions << "</strong><span>" << report.assertion_pass
             << " pass · " << report.assertion_fail << " fail</span></article>"
-            << "<article class=\"card\"><span class=\"label\">Tracked signal bits</span><strong>"
+            << "<article class=\"card\"><span class=\"label\">Signal Bit Toggles</span><strong>"
             << report.signals_toggled << "</strong><span>" << report.total_toggles
             << " total toggles</span></article>"
-            << "<article class=\"card\"><span class=\"label\">Functional coverage</span>"
-            << "<strong class=\"unavailable\">N/A</strong><span>Not collected</span></article>"
-            << "</div>";
+            << "<article class=\"card\"><span class=\"label\">Functional Coverage</span>"
+            << "<strong class=\"unavailable\">n/d</strong><span>Not collected</span></article></div>";
 
-        out << "<section><h2>Coverage scope and metric status</h2>"
-            << "<p class=\"notice\">Only instrumented locations are scored. Source lines "
-            << "without a coverage record are shown as <strong>not instrumented</strong>, "
-            << "not uncovered. Location precision is limited to the source locations "
-            << "currently carried by DevSil's IR; current procedural statements use "
-            << "their enclosing procedural-block location, not an exact statement line."
-            << "</p><table><thead><tr><th>Metric</th>"
-            << "<th>Status</th><th>Meaning</th></tr></thead><tbody>"
-            << "<tr><td>Source-line hits</td><td>Measured</td><td>Hit counts for "
-            << "instrumented IR source locations.</td></tr>"
-            << "<tr><td>Decision / branch arms</td><td>"
-            << (branch_coverage_enabled ? "Measured" : "Not enabled")
-            << "</td><td>True/false outcomes for instrumented if decisions; per-decision "
-            << "rows are listed below when present.</td></tr>"
-            << "<tr><td>Assertion outcomes</td><td>Measured</td><td>Recorded assertion "
-            << "pass/fail totals by source location.</td></tr>"
-            << "<tr><td>Signal toggles</td><td>Measured</td><td>Bit transition counts. "
-            << "Current database stores hashed signal IDs, not signal names.</td></tr>"
-            << "<tr><td>Condition, function/method, path, FSM, expression</td>"
-            << "<td>Not collected</td><td>No corresponding counters are stored by the "
-            << "current runtime.</td></tr>"
-            << "<tr><td>Covergroups, coverpoints, crosses, bins, goals</td>"
-            << "<td>Not collected</td><td>No functional-coverage sample/bin data is "
-            << "available; no functional score is fabricated.</td></tr>"
-            << "</tbody></table></section>";
+        // Summary tree-table (commercial EDA style)
+        out << "<table><thead><tr><th>Coverage Metric / File</th><th class=\"num\">Hits</th>"
+            << "<th class=\"num\">Goal / At Least</th><th class=\"status-cell\">Status</th>"
+            << "<th>Scope Notes</th></tr></thead><tbody>"
+            << "<tr class=\"group-row\"><td>▾ CUMULATIVE SUMMARY</td><td class=\"num\">"
+            << report.covered_lines << "/" << report.total_lines
+            << "</td><td class=\"num\">100.0%</td><td class=\"status-cell\">"
+            << (report.total_lines > 0 && report.covered_lines == report.total_lines ? "Covered" : "Measured")
+            << "</td><td>Only instrumented metrics are scored; absent data shown as n/d</td></tr>"
+            << "<tr><td>├─ Source-line hits</td><td class=\"num\">"
+            << report.covered_lines << "/" << report.total_lines
+            << "</td><td class=\"num\">100.0%</td><td class=\"status-cell "
+            << (report.total_lines == 0 ? "na" : (report.covered_lines == report.total_lines ? "covered" : "partial"))
+            << "\">" << html_escape(lc_summary) << "</td><td>Measured from instrumented IR locations</td></tr>"
+            << "<tr><td>├─ Decision / branch arms</td><td class=\"num\">"
+            << (branch_coverage_enabled ? (std::to_string(branch_arms_hit) + "/" + std::to_string(branch_arms_total)) : "—")
+            << "</td><td class=\"num\">100.0%</td><td class=\"status-cell "
+            << ((!branch_coverage_enabled || branch_arms_total == 0) ? "na" : (branch_arms_hit == branch_arms_total ? "covered" : "partial"))
+            << "\">" << html_escape(bc_summary) << "</td><td>"
+            << (branch_coverage_enabled ? "Measured true/false decision arms" : "Not enabled (--coverage-branch)")
+            << "</td></tr>"
+            << "<tr><td>├─ Assertion outcomes</td><td class=\"num\">" << report.total_assertions
+            << "</td><td class=\"num\">1</td><td class=\"status-cell "
+            << (report.total_assertions == 0 ? "na" : (report.assertion_fail > 0 ? "uncovered" : "covered"))
+            << "\">" << (report.total_assertions == 0 ? "n/d" : (report.assertion_fail > 0 ? "Fail" : "Pass"))
+            << "</td><td>Recorded assertion pass/fail totals by source location</td></tr>"
+            << "<tr><td>├─ Signal bit toggles</td><td class=\"num\">" << report.total_toggles
+            << "</td><td class=\"num\">1</td><td class=\"status-cell "
+            << (report.signals_toggled == 0 ? "na" : "covered") << "\">"
+            << (report.signals_toggled == 0 ? "n/d" : "Measured")
+            << "</td><td>Hashed signal IDs stored in current SQLite schema</td></tr>"
+            << "<tr><td>├─ Expression / Condition / FSM / Path</td><td class=\"num\">—</td>"
+            << "<td class=\"num\">—</td><td class=\"status-cell na\">Not collected</td>"
+            << "<td>No counters stored by current runtime</td></tr>"
+            << "<tr><td>└─ Covergroups / Coverpoints / Crosses</td><td class=\"num\">—</td>"
+            << "<td class=\"num\">—</td><td class=\"status-cell na\">Not collected</td>"
+            << "<td>No functional-coverage samples recorded; not a 0% score</td></tr>"
+            << "</tbody></table>";
 
-        out << "<section id=\"source-detail\"><h2>Source files and line detail</h2>"
-            << "<div class=\"toolbar\"><input id=\"coverage-search\" type=\"search\" "
-            << "placeholder=\"Search file names or source lines\" aria-label=\"Search coverage\">"
-            << "<select id=\"coverage-filter\" aria-label=\"Filter line status\">"
-            << "<option value=\"all\">All lines</option><option value=\"covered\">Covered</option>"
-            << "<option value=\"uncovered\">Uncovered instrumented</option>"
-            << "<option value=\"not-instrumented\">Not instrumented</option></select></div>";
+        out << "<div class=\"notice\"><strong>Truthful coverage notice:</strong> "
+            << "Only instrumented locations are scored. Source lines without a coverage record are shown as "
+            << "<strong>not instrumented</strong>, not uncovered. Current procedural statements use their "
+            << "enclosing procedural-block location. <strong>100% coverage does not guarantee verification completeness.</strong></div></section>";
+
+        // TAB 2: STATEMENT / LINE + SOURCE VIEW
+        out << "<section class=\"tab-panel\" id=\"tab-statement\">";
         if (report.files.empty()) {
-            out << "<p>No source locations were recorded.</p>";
+            out << "<p class=\"unavailable\">No source locations were recorded.</p>";
         }
-        for (size_t file_index = 0; file_index < report.files.size(); ++file_index) {
-            const auto& file = report.files[file_index];
-            out << "<details class=\"file\" open><summary>" << html_escape(file.path)
-                << " · " << file.lines.size() << " tracked locations"
-                << (file.source_available ? "" : " · source unavailable")
-                << "</summary><div class=\"file-body\">";
+        for (const auto& file : report.files) {
+            const auto [cov, tot] = file_counts(file);
+            const double fpct = tot == 0 ? 0.0 : (100.0 * cov) / tot;
+            out << "<details class=\"file\" data-file=\"" << html_escape(file.path) << "\" open><summary>"
+                << "<span>" << html_escape(file.path) << " · " << file.lines.size()
+                << " tracked locations" << (file.source_available ? "" : " · source unavailable")
+                << "</span><span class=\"" << (tot ? coverage_level(fpct) : "unavailable") << "\">"
+                << cov << "/" << tot << " (" << (tot ? fmt_pct(fpct) : "n/d") << ")</span></summary>"
+                << "<div class=\"file-body\">";
             if (file.source_available) {
                 out << "<table class=\"source-table\"><thead><tr><th>Line</th><th>Status</th>"
-                    << "<th>Hits</th><th>Assertions</th><th>Source</th></tr></thead><tbody>";
+                    << "<th class=\"num\">Hits</th><th>Assertions</th><th>Source</th></tr></thead><tbody>";
                 for (size_t index = 0; index < file.source_lines.size(); ++index) {
                     const uint32_t line_number = static_cast<uint32_t>(index + 1);
                     const auto found = file.lines.find(line_number);
@@ -418,7 +590,7 @@ bool write_html_report(const CoverageReport& report,
                         << "</td><td><span class=\"badge " << state << "\">"
                         << (instrumented ? (covered ? "Covered" : "Uncovered")
                                          : "Not instrumented")
-                        << "</span></td><td>"
+                        << "</span></td><td class=\"num\">"
                         << (instrumented ? std::to_string(metrics->hits) : "—")
                         << "</td><td>";
                     if (metrics && metrics->assertion_hits > 0) {
@@ -433,22 +605,17 @@ bool write_html_report(const CoverageReport& report,
                 }
                 out << "</tbody></table>";
             } else {
-                out << "<table><thead><tr><th>Line</th><th>Line coverage</th>"
-                    << "<th>Hits</th><th>Assertion hits</th></tr></thead><tbody>";
+                out << "<table><thead><tr><th>Line</th><th>Status</th>"
+                    << "<th class=\"num\">Hits</th><th class=\"num\">Assertions</th></tr></thead><tbody>";
                 for (const auto& [line_number, metrics] : file.lines) {
                     const bool covered = metrics.instrumented && metrics.hits > 0;
-                    out << "<tr class=\"coverage-line "
-                        << (metrics.instrumented ? (covered ? "covered" : "uncovered")
-                                                 : "not-instrumented")
-                        << "\" data-state=\""
-                        << (metrics.instrumented ? (covered ? "covered" : "uncovered")
-                                                 : "not-instrumented")
-                        << "\"><td>" << line_number << "</td><td>"
-                        << (metrics.instrumented ? (covered ? "Covered" : "Uncovered")
-                                                 : "Not instrumented")
-                        << "</td><td>" << (metrics.instrumented
-                            ? std::to_string(metrics.hits) : "—")
-                        << "</td><td>" << metrics.assertion_hits << "</td></tr>";
+                    const char* state = !metrics.instrumented ? "not-instrumented" : (covered ? "covered" : "uncovered");
+                    out << "<tr class=\"coverage-line " << state << "\" data-state=\"" << state
+                        << "\"><td class=\"line-no\">" << line_number << "</td><td>"
+                        << (metrics.instrumented ? (covered ? "Covered" : "Uncovered") : "Not instrumented")
+                        << "</td><td class=\"num\">"
+                        << (metrics.instrumented ? std::to_string(metrics.hits) : "—")
+                        << "</td><td class=\"num\">" << metrics.assertion_hits << "</td></tr>";
                 }
                 out << "</tbody></table>";
             }
@@ -456,62 +623,135 @@ bool write_html_report(const CoverageReport& report,
         }
         out << "</section>";
 
-        out << "<section id=\"branch-detail\"><h2>Decision / branch detail</h2>";
+        // TAB 3: BRANCH
+        out << "<section class=\"tab-panel\" id=\"tab-branch\">";
         if (!branch_coverage_enabled) {
-            out << "<p class=\"unavailable\">Branch collection was not enabled for this run.</p>";
+            out << "<p class=\"unavailable\">Branch collection was not enabled (--coverage-branch).</p>";
         } else if (report.branches.empty()) {
             out << "<p class=\"unavailable\">No conditional branches were recorded.</p>";
         } else {
-            out << "<table><thead><tr><th>Source</th><th>Decision ID</th>"
-                << "<th>True hits</th><th>False hits</th><th>True status</th>"
-                << "<th>False status</th></tr></thead><tbody>";
+            out << "<table class=\"sortable-table\"><thead><tr>"
+                << "<th class=\"sortable\">Source</th><th class=\"sortable num\">Decision ID</th>"
+                << "<th class=\"sortable num\">True hits</th><th class=\"sortable num\">False hits</th>"
+                << "<th class=\"status-cell\">True status</th><th class=\"status-cell\">False status</th>"
+                << "</tr></thead><tbody>";
             for (const auto& branch : report.branches) {
-                out << "<tr><td>" << html_escape(branch.file) << ':'
-                    << branch.line << "</td><td>" << branch.id << "</td><td>"
-                    << branch.true_hits << "</td><td>" << branch.false_hits
-                    << "</td><td>" << (branch.true_hits ? "Covered" : "Uncovered")
-                    << "</td><td>" << (branch.false_hits ? "Covered" : "Uncovered")
-                    << "</td></tr>";
+                out << "<tr class=\"filter-row\"><td>" << html_escape(branch.file) << ':' << branch.line
+                    << "</td><td class=\"num\">" << branch.id
+                    << "</td><td class=\"num\">" << branch.true_hits
+                    << "</td><td class=\"num\">" << branch.false_hits
+                    << "</td><td class=\"status-cell " << (branch.true_hits ? "covered" : "uncovered")
+                    << "\">" << (branch.true_hits ? "Covered" : "Uncovered")
+                    << "</td><td class=\"status-cell " << (branch.false_hits ? "covered" : "uncovered")
+                    << "\">" << (branch.false_hits ? "Covered" : "Uncovered") << "</td></tr>";
             }
             out << "</tbody></table>";
         }
         out << "</section>";
 
-        out << "<section><h2>Signal toggle detail</h2>";
+        // TAB 4: TOGGLE
+        out << "<section class=\"tab-panel\" id=\"tab-toggle\">";
         if (report.toggles.empty()) {
-            out << "<p>No signal-bit transitions were recorded.</p>";
+            out << "<p class=\"unavailable\">No signal-bit transitions were recorded.</p>";
         } else {
-            out << "<table><thead><tr><th>Signal ID (hashed)</th><th>Bit</th>"
-                << "<th>Toggle hits</th></tr></thead><tbody>";
+            out << "<p class=\"notice\">Current SQLite schema stores hashed signal IDs and bit indices rather than signal names.</p>"
+                << "<table class=\"sortable-table\"><thead><tr>"
+                << "<th class=\"sortable num\">Signal ID (hashed)</th>"
+                << "<th class=\"sortable num\">Bit</th>"
+                << "<th class=\"sortable num\">Toggle hits</th>"
+                << "<th class=\"status-cell\">Status</th></tr></thead><tbody>";
             for (const auto& toggle : report.toggles) {
-                out << "<tr><td>" << toggle.signal_id << "</td><td>" << toggle.bit
-                    << "</td><td>" << toggle.toggles << "</td></tr>";
+                out << "<tr class=\"filter-row\"><td class=\"num\">" << toggle.signal_id
+                    << "</td><td class=\"num\">" << toggle.bit
+                    << "</td><td class=\"num\">" << toggle.toggles
+                    << "</td><td class=\"status-cell " << (toggle.toggles > 0 ? "covered" : "uncovered")
+                    << "\">" << (toggle.toggles > 0 ? "Covered" : "Uncovered") << "</td></tr>";
             }
             out << "</tbody></table>";
         }
         out << "</section>";
 
-        out << "<section><h2>Functional coverage</h2><p class=\"notice\">Functional "
-            << "coverage is unavailable for this run. DevSil currently records no "
-            << "covergroup, coverpoint, cross, bin, illegal-bin, ignore-bin, auto-bin, "
-            << "goal, or threshold samples. This is <strong>not a zero-percent score</strong>; "
-            << "the measurement is not implemented.</p></section>";
+        // TAB 5: ASSERTIONS
+        out << "<section class=\"tab-panel\" id=\"tab-assertions\">";
+        if (report.total_assertions == 0) {
+            out << "<p class=\"unavailable\">No assertions were recorded for this run.</p>";
+        } else {
+            out << "<table class=\"sortable-table\"><thead><tr>"
+                << "<th class=\"sortable\">Source</th><th class=\"sortable num\">Hits</th>"
+                << "<th class=\"sortable num\">Pass</th><th class=\"sortable num\">Fail</th>"
+                << "<th class=\"status-cell\">Status</th></tr></thead><tbody>";
+            for (const auto& file : report.files) {
+                for (const auto& [ln, m] : file.lines) {
+                    if (m.assertion_hits == 0) continue;
+                    out << "<tr class=\"filter-row\"><td>" << html_escape(file.path) << ':' << ln
+                        << "</td><td class=\"num\">" << m.assertion_hits
+                        << "</td><td class=\"num\">" << m.assertion_pass
+                        << "</td><td class=\"num\">" << m.assertion_fail
+                        << "</td><td class=\"status-cell " << (m.assertion_fail > 0 ? "uncovered" : "covered")
+                        << "\">" << (m.assertion_fail > 0 ? "Fail" : "Pass") << "</td></tr>";
+                }
+            }
+            out << "</tbody></table>";
+        }
+        out << "</section>";
+
+        // TAB 6: COVERGROUP (TRUTHFUL N/D)
+        out << "<section class=\"tab-panel\" id=\"tab-covergroup\">"
+            << "<table><thead><tr><th>Covergroup / Coverpoint / Cross</th><th class=\"num\">Hits</th>"
+            << "<th class=\"num\">Goal / At Least</th><th class=\"status-cell\">Status</th></tr></thead><tbody>"
+            << "<tr class=\"group-row\"><td>▾ TYPE (not collected)</td><td class=\"num\">—</td>"
+            << "<td class=\"num\">—</td><td class=\"status-cell na\">n/d</td></tr>"
+            << "<tr><td>└─ Covergroup, coverpoint, cross, illegal/ignore/auto bins</td>"
+            << "<td class=\"num\">—</td><td class=\"num\">—</td>"
+            << "<td class=\"status-cell na\">Not collected</td></tr></tbody></table>"
+            << "<div class=\"notice\">Functional coverage is unavailable for this run. DevSil currently records no "
+            << "covergroup, coverpoint, cross, bin, goal, or threshold samples. This is <strong>not a zero-percent score</strong>; "
+            << "the measurement is not implemented.</div></section>";
+
+        // TAB 7: GUIDELINES & STANDARDS
+        out << "<section class=\"tab-panel\" id=\"tab-guidelines\">"
+            << "<table><thead><tr><th>Category</th><th>Guidance &amp; Authoritative Reference</th></tr></thead><tbody>"
+            << "<tr><td><strong>IEEE 1800-2023 (SystemVerilog)</strong></td><td>Formal semantics for code execution, SVA assertions, covergroups, coverpoints, crosses, and scheduling regions.</td></tr>"
+            << "<tr><td><strong>IEEE 1800.2-2020 (UVM)</strong></td><td>Standard component hierarchy, phasing, and reporting methodology.</td></tr>"
+            << "<tr><td><strong>Accellera UCIS 1.0</strong></td><td>Unified Coverage Interoperability Standard model distinguishing measured zero from absent/uncollected metrics (planned in T-053).</td></tr>"
+            << "<tr><td><strong>Coverage Closure Rule</strong></td><td>100% line/branch/toggle coverage does <strong>not</strong> imply verification completeness; sign-off requires reviewed assertions, functional coverage against the verification plan, justified waivers, and clean regressions.</td></tr>"
+            << "<tr><td><strong>n/d vs 0%</strong></td><td><code>n/d</code> means no data was collected (disabled option or unimplemented metric). It must never be interpreted as <code>0%</code>.</td></tr>"
+            << "</tbody></table></section>";
+
+        out << "</div></main></div>";
     }
 
-    out << "<footer>DevSil · Offline self-contained report · Generated "
-        << html_escape(generated) << "</footer><script>"
-        << "const q=document.getElementById('coverage-search');"
-        << "const f=document.getElementById('coverage-filter');"
-        << "function applyFilters(){const term=q.value.toLowerCase();const state=f.value;"
-        << "document.querySelectorAll('.file').forEach(file=>{const name=file.querySelector("
-        << "'summary').textContent.toLowerCase();let visible=false;"
-        << "file.querySelectorAll('.coverage-line').forEach(r=>{const stateOk=state==='all'||"
-        << "r.dataset.state===state;const text=r.textContent.toLowerCase();"
-        << "const match=stateOk&&(!term||name.includes(term)||text.includes(term));"
-        << "r.hidden=!match;if(match)visible=true;});file.hidden=!!term&&!name.includes(term)"
-        << "&&!visible;});}"
-        << "if(q&&f){q.addEventListener('input',applyFilters);"
-        << "f.addEventListener('change',applyFilters);}</script></main></body></html>";
+    out << "<footer><span>DevSil · Offline self-contained coverage browser</span><span>Generated "
+        << html_escape(generated) << "</span></footer><script>"
+        << "function switchTab(tab,file){"
+        << "document.querySelectorAll('.doc-tab,.side-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));"
+        << "document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));"
+        << "document.querySelectorAll('.tree-node').forEach(n=>{const m=n.dataset.tab===tab&&(!file||n.dataset.file===file);n.classList.toggle('active',m);});"
+        << "if(file){document.querySelectorAll('.file').forEach(f=>{f.hidden=f.dataset.file!==file;if(!f.hidden)f.open=true;});}"
+        << "else if(tab==='statement'){document.querySelectorAll('.file').forEach(f=>f.hidden=false);}}"
+        << "document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>switchTab(el.dataset.tab,el.dataset.file||'')));"
+        << "const q=document.getElementById('coverage-search'),f=document.getElementById('coverage-filter');"
+        << "function applyFilters(){if(!q||!f)return;const term=q.value.toLowerCase(),state=f.value;"
+        << "document.querySelectorAll('.file').forEach(file=>{const name=file.querySelector('summary').textContent.toLowerCase();"
+        << "let visible=false;file.querySelectorAll('.coverage-line').forEach(r=>{"
+        << "const stateOk=state==='all'||r.dataset.state===state;"
+        << "const match=stateOk&&(!term||name.includes(term)||r.textContent.toLowerCase().includes(term));"
+        << "r.hidden=!match;if(match)visible=true;});file.hidden=!!term&&!name.includes(term)&&!visible;});"
+        << "document.querySelectorAll('.filter-row').forEach(r=>{"
+        << "const match=!term||r.textContent.toLowerCase().includes(term);r.hidden=!match;});}"
+        << "if(q&&f){q.addEventListener('input',applyFilters);f.addEventListener('change',applyFilters);}"
+        << "const be=document.getElementById('btn-expand'),bc=document.getElementById('btn-collapse');"
+        << "if(be)be.addEventListener('click',()=>document.querySelectorAll('.file').forEach(d=>d.open=true));"
+        << "if(bc)bc.addEventListener('click',()=>document.querySelectorAll('.file').forEach(d=>d.open=false));"
+        << "document.querySelectorAll('th.sortable').forEach(th=>th.addEventListener('click',()=>{"
+        << "const table=th.closest('table'),tbody=table.tBodies[0],idx=[...th.parentNode.children].indexOf(th);"
+        << "const asc=th.dataset.dir!=='asc';th.dataset.dir=asc?'asc':'desc';"
+        << "const rows=[...tbody.rows];rows.sort((a,b)=>{"
+        << "const av=a.cells[idx].textContent.trim(),bv=b.cells[idx].textContent.trim();"
+        << "const an=parseFloat(av),bn=parseFloat(bv);"
+        << "const cmp=(!isNaN(an)&&!isNaN(bn))?an-bn:av.localeCompare(bv);return asc?cmp:-cmp;});"
+        << "rows.forEach(r=>tbody.appendChild(r));}));"
+        << "</script></body></html>";
     out.flush();
     return out.good();
 }
