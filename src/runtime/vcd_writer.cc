@@ -118,7 +118,7 @@ private:
         file_ << "   " << __DATE__ << " " << __TIME__ << "\n";
         file_ << "$end\n";
         file_ << "$version\n";
-        file_ << "DevSil VCD Writer (v0.2.0 — IEEE 1364, timestamp-deduped, 4-state)\n";
+        file_ << "DevSil VCD Writer (v0.2.0 - IEEE 1364, timestamp-deduped, 4-state)\n";
         file_ << "$end\n";
         file_ << "$comment\n";
         file_ << "   signals=" << signals_.size() << " format=vcd\n";
