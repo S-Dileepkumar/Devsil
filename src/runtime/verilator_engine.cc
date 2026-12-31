@@ -335,38 +335,10 @@ public:
     }
 
     bool restore_state(std::string_view in) override {
-        // Best-effort: parse state text; Verilator state restore requires
-        // a unified format across native + Verilator backends (post-MVP).
-        try {
-            std::istringstream iss{std::string(in)};
-            std::string line;
-            while (std::getline(iss, line)) {
-                if (line.starts_with("VCD_PATH ")) {
-                    // Note: vcd_path_ is read-only after engine creation;
-                    // restoring it here is a no-op for MVP.
-                } else if (line.starts_with("CURRENT_TIME ")) {
-                    // Current time resume not supported for Verilator
-                    // (each run starts from t=0).
-                } else if (line.starts_with("SEED ")) {
-                    // Seed can be overridden via --seed flag on CLI;
-                    // restoring from state text is deferred.
-                }
-            }
-            return true;
-        } catch (const std::exception& e) {
-            // T-016: restore failures during interactive sessions have no
-            // run() sink; route through a scoped one printing via the shared
-            // code path (report_diagnostics) rather than raw cerr.
-            ir::DiagnosticSink sink;
-            sink.error("DSIM-9106", {},
-                       std::string("Failed to restore Verilator state: ") +
-                           e.what(),
-                       "verify the state text was produced by save_state on "
-                       "the same backend");
-            ir::ReporterOptions ropts;
-            ir::report_diagnostics(sink.diagnostics(), ropts);
-            return false;
-        }
+        // Verilator does not support restoring live simulation state in-process;
+        // return false rather than pretending restore succeeded.
+        (void)in;
+        return false;
     }
 
 private:

@@ -93,8 +93,8 @@ public:
     // T-014: save/restore simulation state
     // save_state() dumps current memory/register/signals to a serializable format.
     // restore_state() loads from such a format and resumes from that point.
-    // Both return true on success; false if the operation is not supported
-    // in the current configuration.
+    // Return true only if all execution state is preserved for a faithful resume;
+    // otherwise report that the operation is unsupported by returning false.
     virtual bool save_state(std::string& out_json) { (void)out_json; return false; }
     virtual bool restore_state(std::string_view in_json) { (void)in_json; return false; }
 };

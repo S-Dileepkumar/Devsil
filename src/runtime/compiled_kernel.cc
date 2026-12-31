@@ -229,7 +229,14 @@ public:
             if (dot != std::string::npos) wave_path.replace(dot, std::string::npos, ext);
             else wave_path += ext;
             result.vcd_path = wave_path;
-            wave_writer_->open(wave_path);
+            if (!wave_writer_->open(wave_path)) {
+                ir::DiagnosticSink sink{&result.diagnostics};
+                sink.error("DSIM-9205", {},
+                           "CompiledSimEngine: failed to open waveform file: " + wave_path);
+                fs::remove_all(work_dir);
+                result.status = SimResult::Status::Error;
+                return result;
+            }
 
             std::vector<std::string> decls;
             decls.reserve(sigs.size());

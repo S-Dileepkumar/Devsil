@@ -41,6 +41,7 @@ public:
         file_ << "$upscope $end\n";
         file_ << "$enddefinitions $end\n";
         file_ << "$dumpvars\n";
+        file_ << "$end\n";
     }
 
     void write_event(const WaveformEvent& event) override {
@@ -48,6 +49,7 @@ public:
     }
 
     void write_events(const std::vector<WaveformEvent>& events) override {
+        if (!file_.is_open()) return;
         // IEEE 1364 VCD: deduplicate consecutive identical `#<time>` headers
         // for cleaner, smaller traces for both GTKWave and AI log parsers.
         for (const auto& ev : events) {
@@ -74,7 +76,9 @@ public:
     }
 
     bool close() override {
+        if (!file_.is_open()) return false;
         file_ << "$dumpoff\n";
+        file_ << "$end\n";
         file_ << "$comment\n";
         file_ << "   devsil_summary events=" << total_events_
               << " xz_events=" << xz_events_

@@ -157,7 +157,13 @@ public:
             if (dot != std::string::npos) wave_path.replace(dot, std::string::npos, ext);
             else wave_path += ext;
             result.vcd_path = wave_path;
-            wave_writer_->open(wave_path);
+            if (!wave_writer_->open(wave_path)) {
+                ir::DiagnosticSink sink{&result.diagnostics};
+                sink.error("DSIM-9005", {},
+                           "NativeSimEngine: failed to open waveform file: " + wave_path);
+                result.status = SimResult::Status::Error;
+                return result;
+            }
         }
 
         // T-P0: Store clock_port for auto-clock generation.
@@ -293,7 +299,8 @@ public:
             }
 
             // Advance time to next event
-            if (next_time > current_time) {
+            const bool time_advanced = (next_time > current_time);
+            if (time_advanced) {
                 current_time = next_time;
                 delta_count = 0;
             } else {
@@ -303,7 +310,6 @@ public:
 
             // Notify observer of time advance
             if (obs_cb_) {
-                bool time_advanced = (next_time > current_time || delta_count == 0);
                 obs_cb_(current_time, delta_count, time_advanced);
             }
         }
@@ -1041,8 +1047,8 @@ private:
                     case '>': return (lhs_val > rhs_val) ? 1 : 0;
                     case '=': return (lhs_val == rhs_val) ? 1 : 0;
                     case '!': return (lhs_val != rhs_val) ? 1 : 0;
-                    case 'L': return lhs_val << rhs_val;
-                    case 'R': return lhs_val >> rhs_val;
+                    case 'L': return rhs_val >= 64 ? 0 : (lhs_val << rhs_val);
+                    case 'R': return rhs_val >= 64 ? 0 : (lhs_val >> rhs_val);
                     default:
                         return 0;
                 }
@@ -1058,7 +1064,8 @@ private:
             uint64_t old_val = it->second.value;
             uint64_t old_x = it->second.x_mask;
             uint64_t old_z = it->second.z_mask;
-            uint64_t mask = (width >= 64) ? ~0ULL : ((1ULL << width) - 1);
+            uint64_t mask = (width <= 0) ? 0ULL
+                : (width >= 64) ? ~0ULL : ((1ULL << width) - 1);
             it->second.value = value & mask;
             it->second.x_mask = x_mask & mask;
             it->second.z_mask = z_mask & mask;
@@ -1075,7 +1082,9 @@ private:
 
     // T-011: toggle coverage — count each bit that flipped between old/new.
     void record_toggles(const std::string& name, uint64_t old_v, uint64_t new_v, int width) {
-        uint64_t diff = (old_v ^ new_v) & ((width >= 64) ? ~0ULL : ((1ULL << width) - 1));
+        const uint64_t mask = (width <= 0) ? 0ULL
+            : (width >= 64) ? ~0ULL : ((1ULL << width) - 1);
+        uint64_t diff = (old_v ^ new_v) & mask;
         for (int bit = 0; diff != 0; ++bit, diff >>= 1) {
             if (diff & 1ULL) coverage_->record_toggle(hash_signal(name), bit);
         }

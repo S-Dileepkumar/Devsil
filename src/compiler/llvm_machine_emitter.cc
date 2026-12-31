@@ -104,6 +104,16 @@ CompileResponse LlvmMachineEmitter::compile(const CompileRequest& req)
             return;
         if (e->kind == devsil::ir::ExprKind::VarRef && !widths.count(e->name))
             fail("unknown signal: '" + e->name + "'");
+        if (e->kind == devsil::ir::ExprKind::Binary) {
+            switch (e->op) {
+            case '+': case '-': case '*': case '&': case '|': case '^': case '=':
+                break;
+            default:
+                fail(std::string("unsupported binary operator in LLVM machine emitter: '") +
+                     e->op + "'");
+                break;
+            }
+        }
         check_expr(e->lhs.get());
         check_expr(e->rhs.get());
     };

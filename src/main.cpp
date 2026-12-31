@@ -151,6 +151,21 @@ int main(int argc, char** argv) {
     bool sim_json = false;                   // T-043: --sim-json structured summary
     size_t num_threads = 1;                  // T-030: --threads <N>
     std::vector<std::string> merge_cov_inputs; // T-031: --merge-coverage
+    bool merge_cov_requested = false;
+
+    auto parse_nonneg_uint64 = [](const char* raw, uint64_t& out) -> bool {
+        if (!raw || *raw == '\0' || *raw == '-') return false;
+        std::string s(raw);
+        for (unsigned char c : s) {
+            if (!std::isdigit(c)) return false;
+        }
+        try {
+            out = std::stoull(s);
+            return true;
+        } catch (...) {
+            return false;
+        }
+    };
 
     auto expand_env = [](const std::string& input) -> std::string {
         std::string out;
@@ -324,10 +339,8 @@ int main(int argc, char** argv) {
                 std::cerr << "error: --duration requires a value in ns\n";
                 return 1;
             }
-            try {
-                sim_duration_ns = std::stoull(argv[++i]);
-            } catch (...) {
-                std::cerr << "error: --duration must be a positive integer\n";
+            if (!parse_nonneg_uint64(argv[++i], sim_duration_ns)) {
+                std::cerr << "error: --duration must be a non-negative integer\n";
                 return 1;
             }
         } else if (arg == "--rebuild") {
@@ -376,12 +389,12 @@ int main(int argc, char** argv) {
                 std::cerr << "error: --max-memory requires a MiB value\n";
                 return 1;
             }
-            try {
-                max_memory_mib = std::stoull(argv[++i]);
-            } catch (...) {
-                std::cerr << "error: --max-memory must be a positive integer\n";
+            uint64_t parsed_mib = 0;
+            if (!parse_nonneg_uint64(argv[++i], parsed_mib)) {
+                std::cerr << "error: --max-memory must be a non-negative integer\n";
                 return 1;
             }
+            max_memory_mib = static_cast<size_t>(parsed_mib);
         } else if (arg == "--random-inputs") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --random-inputs requires a comma-separated port list\n";
@@ -393,9 +406,7 @@ int main(int argc, char** argv) {
                 std::cerr << "error: --seed requires a value\n";
                 return 1;
             }
-            try {
-                random_seed = std::stoull(argv[++i]);
-            } catch (...) {
+            if (!parse_nonneg_uint64(argv[++i], random_seed)) {
                 std::cerr << "error: --seed must be a non-negative integer\n";
                 return 1;
             }
@@ -432,13 +443,14 @@ int main(int argc, char** argv) {
                 std::cerr << "error: --threads requires a positive integer\n";
                 return 1;
             }
-            try {
-                num_threads = std::max<size_t>(1, std::stoull(argv[++i]));
-            } catch (...) {
+            uint64_t parsed_threads = 0;
+            if (!parse_nonneg_uint64(argv[++i], parsed_threads) || parsed_threads == 0) {
                 std::cerr << "error: --threads must be a positive integer\n";
                 return 1;
             }
+            num_threads = static_cast<size_t>(parsed_threads);
         } else if (arg == "--merge-coverage") {
+            merge_cov_requested = true;
             while (i + 1 < argc && argv[i + 1][0] != '-') {
                 merge_cov_inputs.push_back(argv[++i]);
             }
@@ -488,12 +500,39 @@ int main(int argc, char** argv) {
         } else if (arg == "--coverage-expr") {
             coverage_enabled = true;
             coverage_expr = true;
-        } else if (arg == "--coverage-max-bins" && i + 1 < argc) {
-            coverage_max_bins = std::stoull(argv[++i]);
-        } else if (arg == "--unroll-limit" && i + 1 < argc) {
-            unroll_limit = std::stoull(argv[++i]);
-        } else if (arg == "--func-recursion-depth" && i + 1 < argc) {
-            func_recursion_depth = std::stoull(argv[++i]);
+        } else if (arg == "--coverage-max-bins") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --coverage-max-bins requires a value\n";
+                return 1;
+            }
+            uint64_t parsed = 0;
+            if (!parse_nonneg_uint64(argv[++i], parsed)) {
+                std::cerr << "error: --coverage-max-bins must be a non-negative integer\n";
+                return 1;
+            }
+            coverage_max_bins = static_cast<size_t>(parsed);
+        } else if (arg == "--unroll-limit") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --unroll-limit requires a value\n";
+                return 1;
+            }
+            uint64_t parsed = 0;
+            if (!parse_nonneg_uint64(argv[++i], parsed)) {
+                std::cerr << "error: --unroll-limit must be a non-negative integer\n";
+                return 1;
+            }
+            unroll_limit = static_cast<size_t>(parsed);
+        } else if (arg == "--func-recursion-depth") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --func-recursion-depth requires a value\n";
+                return 1;
+            }
+            uint64_t parsed = 0;
+            if (!parse_nonneg_uint64(argv[++i], parsed)) {
+                std::cerr << "error: --func-recursion-depth must be a non-negative integer\n";
+                return 1;
+            }
+            func_recursion_depth = static_cast<size_t>(parsed);
         } else if (!arg.empty() && arg[0] != '-') {
             if (!std::filesystem::exists(arg)) {
                 std::cerr << "error: source file not found: " << arg << "\n";
@@ -611,11 +650,18 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    if (!merge_cov_inputs.empty()) {
+    if (merge_cov_requested) {
+        if (merge_cov_inputs.empty()) {
+            std::cerr << "error: --merge-coverage requires at least one coverage database\n";
+            return 1;
+        }
         runtime::MergedCoverageDb merged;
         for (const auto& p : merge_cov_inputs) {
             std::ifstream in(p);
-            if (!in.is_open()) continue;
+            if (!in.is_open()) {
+                std::cerr << "error: could not open coverage input: " << p << "\n";
+                return 1;
+            }
             std::string key;
             uint64_t hits = 0;
             while (in >> key >> hits) {

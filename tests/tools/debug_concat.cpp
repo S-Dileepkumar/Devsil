@@ -9,7 +9,9 @@ using devsil::frontend::create_adapter;
 using devsil::ir::Expr;
 using devsil::ir::Stmt;
 using devsil::ir::IRModule;
+using devsil::ir::BlockType;
 using devsil::ir::ExprKind;
+using devsil::ir::PortDef;
 using devsil::ir::StmtKind;
 
 void print_expr(const Expr* expr, int indent = 0, const char* label = nullptr) {
@@ -70,7 +72,7 @@ void print_module(const IRModule& mod) {
     std::cout << "Ports:\n";
     for (const auto& port : mod.ports) {
         std::cout << "  " << port.name << " [" << port.width << "] "
-                  << (port.direction == IRModule::PortDef::Dir::Input ? "in" : "out") << "\n";
+                  << (port.direction == PortDef::Dir::Input ? "in" : "out") << "\n";
     }
     std::cout << "Signals:\n";
     for (const auto& sig : mod.signals) {
@@ -79,9 +81,9 @@ void print_module(const IRModule& mod) {
     std::cout << "Procedural blocks:\n";
     for (const auto& pb : mod.procedural_blocks) {
         std::cout << "  body type: " << static_cast<int>(pb.type) << " ("
-                  << (pb.type == ir::BlockType::AlwaysComb ? "AlwaysComb" :
-                      pb.type == ir::BlockType::Initial ? "Initial" :
-                      pb.type == ir::BlockType::AlwaysFF ? "AlwaysFF" : "Other") << ")\n";
+                  << (pb.type == BlockType::AlwaysComb ? "AlwaysComb" :
+                      pb.type == BlockType::Initial ? "Initial" :
+                      pb.type == BlockType::AlwaysFF ? "AlwaysFF" : "Other") << ")\n";
         for (const auto& stmt : pb.body) {
             print_stmt(stmt.get(), 8);
         }
