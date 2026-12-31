@@ -272,3 +272,5 @@ module axi3_sanity_tb;
     end
 
 endmodule
+
+`endif // AXI3_SANITY_TB_SV

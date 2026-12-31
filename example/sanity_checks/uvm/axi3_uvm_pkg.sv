@@ -4,6 +4,7 @@
 // runtime does not yet sample them.
 
 package axi3_vip_pkg;
+    import uvm_pkg::*;
 
     typedef enum logic [1:0] {
         AXI3_OKAY   = 2'b00,
@@ -36,14 +37,14 @@ package axi3_vip_pkg;
     endclass
 
     class axi3_monitor extends uvm_component;
-        function void report_phase();
+        function void report_phase(uvm_phase phase);
             // The native runtime discovers this component; protocol observations
             // in the dedicated scoreboard are exported through VCD.
         endfunction
     endclass
 
     class axi3_scoreboard extends uvm_component;
-        function void report_phase();
+        function void report_phase(uvm_phase phase);
             // The scoreboard maps expected writes to observed read responses.
         endfunction
     endclass
@@ -70,15 +71,15 @@ package axi3_vip_pkg;
             coverpoint awlen_arg {
                 bins single = {0};
                 bins short  = {[1:3]};
-                bins medium = {[4:7]};
+                bins medium_len = {[4:7]};
                 bins long   = {[8:15]};
             }
         cp_size:
             coverpoint awsize_arg {
-                bins byte     = {0};
-                bins halfword = {1};
-                bins word     = {2};
-                bins invalid  = {[3:7]};
+                bins byte_size = {0};
+                bins halfword  = {1};
+                bins word      = {2};
+                bins invalid   = {[3:7]};
             }
         cp_strobe:
             coverpoint wstrb_arg {

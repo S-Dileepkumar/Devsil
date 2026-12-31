@@ -558,7 +558,10 @@ int main(int argc, char** argv) {
             std::string line;
             while (std::getline(f, line)) {
                 if (line.find("`include") != std::string::npos &&
-                    line.find("uvm_pkg.sv") != std::string::npos) {
+                    (line.find("\"uvm_pkg.sv\"") != std::string::npos ||
+                     line.find("/uvm_pkg.sv\"") != std::string::npos ||
+                     line.find("\\uvm_pkg.sv\"") != std::string::npos ||
+                     line.find("<uvm_pkg.sv>") != std::string::npos)) {
                     user_has_uvm_pkg = true;
                     break;
                 }
@@ -566,9 +569,28 @@ int main(int argc, char** argv) {
             if (user_has_uvm_pkg) break;
         }
 
-        const std::string uvm_core_dir = "third_party/uvm-core/src";
+        auto resolve_repo_dir = [&](const std::string& rel) -> std::string {
+            if (std::filesystem::exists(rel)) return rel;
+            std::error_code ec;
+            auto exe_path = std::filesystem::weakly_canonical(argv[0], ec);
+            if (!ec) {
+                auto dir = exe_path.parent_path();
+                for (int depth = 0; depth < 6 && !dir.empty(); ++depth) {
+                    auto candidate = dir / rel;
+                    if (std::filesystem::exists(candidate)) {
+                        return candidate.string();
+                    }
+                    auto parent = dir.parent_path();
+                    if (parent == dir) break;
+                    dir = parent;
+                }
+            }
+            return rel;
+        };
+
+        const std::string uvm_core_dir = resolve_repo_dir("third_party/uvm-core/src");
         const std::string uvm_core_pkg = uvm_core_dir + "/uvm_pkg.sv";
-        const std::string uvm_dir = "third_party/uvm";
+        const std::string uvm_dir = resolve_repo_dir("third_party/uvm");
         const std::string uvm_pkg = uvm_dir + "/uvm_pkg.sv";
         if (!uvm_fast && std::filesystem::exists(uvm_core_pkg)) {
             // Prefer official Accellera IEEE 1800.2-2020 UVM (Apache-2.0) when present
@@ -911,6 +933,13 @@ int main(int argc, char** argv) {
         std::cerr << "error: --cache-status requires report mode (no --sim flag)\n";
         return 1;
     }
+
+    // Report frontend diagnostics and abort simulation on Error/Fatal so
+    // broken designs never silently simulate and report Status: Pass.
+    const auto sim_frontend_exit =
+        ir::report_diagnostics(unit.diagnostics, ropts, std::cout);
+    if (sim_frontend_exit != ir::DiagExitCode::Pass)
+        return static_cast<int>(sim_frontend_exit);
 
     // Resolve top module name
     if (top_module.empty()) {
