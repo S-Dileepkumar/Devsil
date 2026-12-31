@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <unordered_map>
 
 namespace devsil {
 namespace cli {
@@ -169,6 +170,21 @@ CoverageReport read_coverage_db(const std::string& db_path) {
         sqlite3_finalize(st);
     }
 
+    // Optional signal_map table (resolves hashed signal_id -> hierarchical name).
+    std::unordered_map<uint64_t, std::string> signal_names;
+    st = nullptr;
+    if (sqlite3_prepare_v2(db, "SELECT signal_id, name FROM signal_map",
+                           -1, &st, nullptr) == SQLITE_OK) {
+        while (sqlite3_step(st) == SQLITE_ROW) {
+            const uint64_t sid = static_cast<uint64_t>(sqlite3_column_int64(st, 0));
+            const auto* name_text = sqlite3_column_text(st, 1);
+            if (name_text) {
+                signal_names[sid] = reinterpret_cast<const char*>(name_text);
+            }
+        }
+        sqlite3_finalize(st);
+    }
+
     st = nullptr;
     if (sqlite3_prepare_v2(db,
             "SELECT signal_id, bit, toggles FROM bit_toggles ORDER BY signal_id, bit",
@@ -177,10 +193,14 @@ CoverageReport read_coverage_db(const std::string& db_path) {
         while ((step_result = sqlite3_step(st)) == SQLITE_ROW) {
             CoverageToggleReport toggle;
             toggle.signal_id = static_cast<uint64_t>(sqlite3_column_int64(st, 0));
+            auto nit = signal_names.find(toggle.signal_id);
+            if (nit != signal_names.end()) {
+                toggle.signal_name = nit->second;
+            }
             toggle.bit = sqlite3_column_int(st, 1);
             toggle.toggles = static_cast<uint64_t>(sqlite3_column_int64(st, 2));
-            rep.toggles.push_back(toggle);
-            rep.total_toggles += static_cast<long long>(toggle.toggles);
+            rep.toggles.push_back(std::move(toggle));
+            rep.total_toggles += static_cast<long long>(rep.toggles.back().toggles);
         }
         if (step_result != SQLITE_DONE) {
             rep.db_openable = false;
@@ -251,6 +271,18 @@ std::string format_report(const CoverageReport& rep, const std::string& db_path)
     out << "\n--- Bit Toggle Coverage ---\n";
     out << "  " << rep.signals_toggled << " (signal,bit) sites, "
         << rep.total_toggles << " total toggles\n";
+    size_t shown = 0;
+    for (const auto& toggle : rep.toggles) {
+        if (shown++ >= 20) break;
+        const std::string label = !toggle.signal_name.empty()
+            ? (toggle.signal_name + "[" + std::to_string(toggle.bit) + "]")
+            : ("<id:" + std::to_string(toggle.signal_id) + ">[" +
+               std::to_string(toggle.bit) + "]");
+        out << "    " << label << ": " << toggle.toggles << " toggles\n";
+    }
+    if (rep.toggles.size() > 20) {
+        out << "    ... (" << (rep.toggles.size() - 20) << " more)\n";
+    }
 
     return out.str();
 }
@@ -543,7 +575,7 @@ bool write_html_report(const CoverageReport& report,
             << "</td><td class=\"num\">1</td><td class=\"status-cell "
             << (report.signals_toggled == 0 ? "na" : "covered") << "\">"
             << (report.signals_toggled == 0 ? "n/d" : "Measured")
-            << "</td><td>Hashed signal IDs stored in current SQLite schema</td></tr>"
+            << "</td><td>IEEE 1800 toggle hits with hierarchical signal names</td></tr>"
             << "<tr><td>├─ Expression / Condition / FSM / Path</td><td class=\"num\">—</td>"
             << "<td class=\"num\">—</td><td class=\"status-cell na\">Not collected</td>"
             << "<td>No counters stored by current runtime</td></tr>"
@@ -649,19 +681,22 @@ bool write_html_report(const CoverageReport& report,
         }
         out << "</section>";
 
-        // TAB 4: TOGGLE
+        // TAB 4: TOGGLE (IEEE 1800 hierarchical signal names + bit index)
         out << "<section class=\"tab-panel\" id=\"tab-toggle\">";
         if (report.toggles.empty()) {
             out << "<p class=\"unavailable\">No signal-bit transitions were recorded.</p>";
         } else {
-            out << "<p class=\"notice\">Current SQLite schema stores hashed signal IDs and bit indices rather than signal names.</p>"
-                << "<table class=\"sortable-table\"><thead><tr>"
-                << "<th class=\"sortable num\">Signal ID (hashed)</th>"
+            out << "<table class=\"sortable-table\"><thead><tr>"
+                << "<th class=\"sortable\">Signal</th>"
                 << "<th class=\"sortable num\">Bit</th>"
-                << "<th class=\"sortable num\">Toggle hits</th>"
+                << "<th class=\"sortable num\">Toggle Hits</th>"
                 << "<th class=\"status-cell\">Status</th></tr></thead><tbody>";
             for (const auto& toggle : report.toggles) {
-                out << "<tr class=\"filter-row\"><td class=\"num\">" << toggle.signal_id
+                const std::string display_name = !toggle.signal_name.empty()
+                    ? (toggle.signal_name + "[" + std::to_string(toggle.bit) + "]")
+                    : ("<id:" + std::to_string(toggle.signal_id) + ">");
+                out << "<tr class=\"filter-row\"><td class=\"source\">"
+                    << html_escape(display_name)
                     << "</td><td class=\"num\">" << toggle.bit
                     << "</td><td class=\"num\">" << toggle.toggles
                     << "</td><td class=\"status-cell " << (toggle.toggles > 0 ? "covered" : "uncovered")

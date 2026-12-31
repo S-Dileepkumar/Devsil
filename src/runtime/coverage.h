@@ -41,6 +41,8 @@ public:
     void record_hit(uint64_t coverage_id);
     // signal_hash: stable hash of hierarchical signal name; bit_index: 0..width-1.
     void record_toggle(uint64_t signal_hash, int bit_index);
+    // Register the human-readable hierarchical signal name for a hashed signal ID.
+    void record_signal_name(uint64_t signal_hash, const std::string& signal_name);
     void record_assertion(const ir::SourceLocation& loc, bool pass);
     void set_branch_ids(std::vector<uint64_t> branch_ids);
     void record_branch(uint64_t coverage_id, bool condition_true);
@@ -78,6 +80,7 @@ private:
     std::unordered_map<uint64_t, BitToggle> bit_toggles_;
     std::unordered_map<std::string, AssertHit> assertions_;
     std::unordered_map<uint64_t, BranchHit> branches_;
+    std::unordered_map<uint64_t, std::string> signal_names_;   // masked sig_id -> name
     std::unordered_map<uint64_t, ir::SourceLocation> loc_map_;  // coverage_id -> loc
 
     // LRU bookkeeping for line_hits_ (INF-005): oldest at the back.

@@ -31,6 +31,7 @@ struct CoverageFileReport {
 
 struct CoverageToggleReport {
     uint64_t signal_id = 0;
+    std::string signal_name;
     int bit = 0;
     uint64_t toggles = 0;
 };

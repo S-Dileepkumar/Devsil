@@ -1085,8 +1085,11 @@ private:
         const uint64_t mask = (width <= 0) ? 0ULL
             : (width >= 64) ? ~0ULL : ((1ULL << width) - 1);
         uint64_t diff = (old_v ^ new_v) & mask;
+        if (diff == 0) return;
+        const uint64_t sig_hash = hash_signal(name);
+        coverage_->record_signal_name(sig_hash, name);
         for (int bit = 0; diff != 0; ++bit, diff >>= 1) {
-            if (diff & 1ULL) coverage_->record_toggle(hash_signal(name), bit);
+            if (diff & 1ULL) coverage_->record_toggle(sig_hash, bit);
         }
     }
 

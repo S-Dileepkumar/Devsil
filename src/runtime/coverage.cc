@@ -64,6 +64,14 @@ void CoverageDatabase::record_toggle(uint64_t signal_hash, int bit_index) {
     bit_toggles_[key].toggles++;
 }
 
+void CoverageDatabase::record_signal_name(uint64_t signal_hash,
+                                          const std::string& signal_name) {
+    if (!config_.enabled || signal_name.empty()) return;
+    // Match the 58-bit signal_id written to bit_toggles (key >> 6).
+    const uint64_t sig_id = (signal_hash << 6) >> 6;
+    signal_names_[sig_id] = signal_name;
+}
+
 void CoverageDatabase::record_assertion(const ir::SourceLocation& loc, bool pass) {
     if (!config_.enabled) return;
     auto& a = assertions_[assertion_key(loc)];
@@ -164,6 +172,9 @@ bool CoverageDatabase::write_db() {
         "  bit INTEGER NOT NULL,"
         "  toggles INTEGER NOT NULL DEFAULT 0,"
         "  PRIMARY KEY(signal_id, bit)); "
+        "CREATE TABLE IF NOT EXISTS signal_map ("
+        "  signal_id INTEGER PRIMARY KEY,"
+        "  name TEXT NOT NULL); "
         "CREATE TABLE IF NOT EXISTS assertion_hits ("
         "  file_id INTEGER NOT NULL,"
         "  line INTEGER NOT NULL,"
@@ -192,7 +203,8 @@ bool CoverageDatabase::write_db() {
     // --merge-coverage to combine multiple run databases explicitly.
     const char* clear_run_data =
         "DELETE FROM branch_hits; DELETE FROM assertion_hits; "
-        "DELETE FROM bit_toggles; DELETE FROM line_hits; DELETE FROM coverage_file;";
+        "DELETE FROM bit_toggles; DELETE FROM signal_map; "
+        "DELETE FROM line_hits; DELETE FROM coverage_file;";
     if (sqlite3_exec(db, clear_run_data, nullptr, nullptr, nullptr) != SQLITE_OK) {
         std::cerr << "coverage: clearing previous run data failed: "
                   << sqlite3_errmsg(db) << "\n";
@@ -289,6 +301,22 @@ bool CoverageDatabase::write_db() {
         sqlite3_bind_int64(stmt, 3, static_cast<int64_t>(hit.hits));
         if (sqlite3_step(stmt) != SQLITE_DONE)
             mark_write_error("line_hits write");
+        sqlite3_finalize(stmt);
+    }
+
+    // signal_map: masked signal_id -> hierarchical signal name.
+    for (const auto& [sig_id, name] : signal_names_) {
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db,
+                "INSERT OR REPLACE INTO signal_map(signal_id, name) VALUES(?,?)",
+                -1, &stmt, nullptr) != SQLITE_OK) {
+            mark_write_error("signal_map prepare");
+            continue;
+        }
+        sqlite3_bind_int64(stmt, 1, static_cast<int64_t>(sig_id));
+        sqlite3_bind_text(stmt, 2, name.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(stmt) != SQLITE_DONE)
+            mark_write_error("signal_map write");
         sqlite3_finalize(stmt);
     }
 
