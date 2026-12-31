@@ -535,6 +535,13 @@ private:
 
             ir::ProceduralBlock pb;
             pb.type = blockTypeFromSlang(block.procedureKind);
+            if (compilation_ && block.location) {
+                if (const auto* sm = compilation_->getSourceManager()) {
+                    pb.loc.file = std::string(sm->getFileName(block.location));
+                    pb.loc.line = static_cast<uint32_t>(sm->getLineNumber(block.location));
+                    pb.loc.col = static_cast<uint32_t>(sm->getColumnNumber(block.location));
+                }
+            }
             pb.body_ir = block.getBody().syntax ?
                 block.getBody().syntax->toString() : "";
 
@@ -583,6 +590,13 @@ private:
             // Continuous assignments are equivalent to always_comb processes
             ir::ProceduralBlock pb;
             pb.type = ir::BlockType::AlwaysComb;
+            if (compilation_ && cassign.location) {
+                if (const auto* sm = compilation_->getSourceManager()) {
+                    pb.loc.file = std::string(sm->getFileName(cassign.location));
+                    pb.loc.line = static_cast<uint32_t>(sm->getLineNumber(cassign.location));
+                    pb.loc.col = static_cast<uint32_t>(sm->getColumnNumber(cassign.location));
+                }
+            }
 
             // Extract the assignment expression
             const auto& assignExpr = cassign.getAssignment();

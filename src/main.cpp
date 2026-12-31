@@ -24,7 +24,11 @@
 #endif
 
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 #include <functional>
 #include <iostream>
 #include <filesystem>
@@ -328,7 +332,7 @@ int main(int argc, char** argv) {
                           << sim_backend << "\n";
                 return 1;
             }
-        } else if (arg == "--top") {
+        } else if (arg == "--top" || arg == "-top") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --top requires a module name\n";
                 return 1;
@@ -1003,7 +1007,11 @@ int main(int argc, char** argv) {
     // T-013: debug CLI
     config.debug_cli = debug_cli;
 
+    const auto sim_wall_start = std::chrono::steady_clock::now();
     runtime::SimResult result = engine->run(config);
+    const auto sim_wall_end = std::chrono::steady_clock::now();
+    const double wall_time_ms =
+        std::chrono::duration<double, std::milli>(sim_wall_end - sim_wall_start).count();
 
     // T-013: interactive CLI mid-simulation debugging thread
     if (config.debug_cli) {
@@ -1060,7 +1068,20 @@ int main(int argc, char** argv) {
                   << "  \"final_time_ns\": " << result.final_time_ns << ",\n"
                   << "  \"events_processed\": " << result.total_events_processed << ",\n"
                   << "  \"delta_cycles\": " << result.delta_cycles_exercised << ",\n"
-                  << "  \"waveform\": \"" << result.vcd_path << "\",\n"
+                  << "  \"wall_time_ms\": " << wall_time_ms << ",\n";
+#if defined(__unix__) || defined(__APPLE__)
+        {
+            struct rusage ru {};
+            if (getrusage(RUSAGE_SELF, &ru) == 0) {
+                const double cpu_ms =
+                    (static_cast<double>(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000.0) +
+                    (static_cast<double>(ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000.0);
+                std::cout << "  \"cpu_time_ms\": " << cpu_ms << ",\n"
+                          << "  \"peak_rss_kb\": " << ru.ru_maxrss << ",\n";
+            }
+        }
+#endif
+        std::cout << "  \"waveform\": \"" << result.vcd_path << "\",\n"
                   << "  \"diagnostics_count\": " << result.diagnostics.size() << ",\n"
                   << "  \"errors\": " << n_err << ",\n"
                   << "  \"warnings\": " << n_warn << ",\n"
