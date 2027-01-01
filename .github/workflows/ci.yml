@@ -22,7 +22,8 @@ jobs:
             cmake \
             build-essential \
             libssl-dev \
-            verilator
+            verilator \
+            gtkwave
 
       - name: Configure CMake
         run: |
@@ -54,7 +55,8 @@ jobs:
             libssl-dev \
             zlib1g-dev \
             llvm-18-dev \
-            verilator
+            verilator \
+            gtkwave
 
       - name: Configure CMake (with LLVM)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR=/usr/lib/llvm-18/cmake
