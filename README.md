@@ -1,12 +1,19 @@
 # DevSil — Modular RTL-to-Simulation EDA Workbench
 
-**Version**: 0.2.0  
-**Status**: `29/29` CTest suites passing · `sv-tests` **98.6%** (`635/644`) · Accellera `uvm-core` (IEEE 1800.2-2020) `0 errors`  
+**Version**: 0.3.0  
+**Status**: `29/29` CTest suites passing · `sv-tests` **67%** (`484/717`) · Accellera `uvm-core` (IEEE 1800.2-2020) `0 errors` · common_cells **87%** (`73/83`)  
 **License**: Apache 2.0  
 **Language**: C++20  
 **Build**: CMake ≥ 3.22
 
 Modular RTL compilation and simulation environment. Parses SystemVerilog via [Slang](https://github.com/chipsalliance/slang) (Apache 2.0), emits an internal IR (`src/core/ir.h`), and simulates through either a custom **native delta-cycle scheduler** or **Verilator as an external process** (GPL boundary preserved — never linked into DevSil binaries).
+
+**New in 0.3.0**:
+- **Explicit CLI modes**: `--parse` (parse only), `--compile` (compile only), `--simulate` (simulate only)
+- **Transcript capture**: `--tee <file>` captures CLI output to file
+- **UCIS 1.0 XML export**: `--coverage-xml <path>` for coverage interoperability
+- **Shift exponent UB fix**: Guards against shift-by-≥64 in native engine
+- **common_cells primitives**: Added missing CDC/clock primitives (tc_sync, tc_clk_*, cc_cdc_*)
 
 ---
 
@@ -249,22 +256,44 @@ Look for `Status: Pass` and a generated `tests/specimens/ff_counter.vcd`.
 ## CLI Reference
 
 ```
-Usage: DevSil <sv_file> [--sim native|verilator] [--top <module>] [--duration <ns>]
+Usage: DevSil <sv_file> [--sim native|verilator|compiled] [--top <module>] [--duration <ns>]
+       DevSil <sv_file> [--parse|--compile|--simulate] [options...]
+       DevSil --merge-coverage <db...> [--coverage-html <path>]
+       DevSil --sim-json [options...]
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | *(positional)* `<sv_file>` | — | Path to a SystemVerilog source file |
 | `--sim native` | *(omitted)* | Run in-process native delta-cycle simulation |
-| `--sim.verilator` | — | Launch Verilator as external process (needs `$VERILATOR` on PATH) |
+| `--sim verilator` | — | Launch Verilator as external process (needs `$VERILATOR` on PATH) |
+| `--sim compiled` | — | Run LLVM compiled-kernel simulator (`--sim compiled`) |
 | `--top <name>` | Auto-detected | Override top module name (rarely needed) |
 | `--duration <ns>` | `1000` | Simulation window in nanoseconds |
+| `--parse` | — | Parse only mode: frontend parsing + structural analysis, no simulation |
+| `--compile` | — | Compile only mode: frontend + backend compilation (LLVM IR), no simulation |
+| `--simulate` | — | Explicit simulation mode (default when `--sim` given) |
+| `--tee <file>` | — | Capture all CLI output (stdout+stderr) to file; preserves console behavior |
+| `--sim-json` | — | Emit structured JSON simulation summary (status, engine, timing, events) |
+| `--coverage` | — | Enable coverage collection during native simulation |
+| `--coverage-output <path>` | `coverage.db` | SQLite coverage database path |
+| `--coverage-html <path>` | — | Generate HTML coverage report |
+| `--coverage-xml <path>` | — | Export UCIS 1.0 XML coverage report |
+| `--coverage-branch` | — | Collect branch/decision coverage separately |
+| `--coverage-output <path>` | `coverage.db` | SQLite coverage database path |
+| `--merge-coverage <db...>` | — | Merge multiple coverage DBs to JSON/HTML |
 
 **Without `--sim`**: prints the static RTL Intelligence Report + structural analysis + JSON metrics. Useful for quick validation and pipeline chaining.
 
 **With `--sim native`**: executes the IEEE 1800-2017 region scheduler (Active → Inactive → Pre-NBA → NBA → Post-NBA), writes a VCD, and returns pass/fail with event counts.
 
-**With `--sim.verilator`**: shells out to `verilator` → generates a C++ simulator → runs it; VCD parity comparison can be used against the native result.
+**With `--sim verilator`**: shells out to `verilator` → generates a C++ simulator → runs it; VCD parity comparison can be used against the native result.
+
+**With `--sim compiled`**: runs the LLVM compiled-kernel simulator (`.o` → `.so` → `dlopen`).
+
+**With `--parse`**: Runs frontend parsing + structural analysis, outputs RTL Intelligence Report, exits.
+
+**With `--compile`**: Runs frontend + backend compilation, outputs LLVM IR / object file, exits.
 
 ### HTML coverage reports
 

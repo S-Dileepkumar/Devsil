@@ -107,6 +107,37 @@ The final command runs native simulation and writes a waveform beside the RTL
 input. Run `devsil` from the directory containing your input files, or pass
 their full paths.
 
+### Advanced CLI usage
+
+```bash
+# Parse only (no simulation)
+devsil tests/specimens/ff_counter.sv --parse
+
+# Compile only (LLVM IR)
+devsil tests/specimens/ff_counter.sv --compile
+
+# Native simulation with JSON output
+devsil tests/specimens/ff_counter.sv --sim native --duration 1000 --sim-json
+
+# Native simulation with coverage and UCIS XML export
+devsil tests/specimens/ff_counter.sv --sim native --duration 1000 --coverage --coverage-xml coverage.xml
+
+# Transcript capture
+devsil tests/specimens/ff_counter.sv --sim native --duration 1000 --tee transcript.log
+```
+
+## 7. Optional: Build external benchmarks for compliance testing
+
+```bash
+# common_cells (87% pass rate with included primitives)
+cd external_benchmarks/common_cells
+make
+
+# sv-tests compliance suite (67% pass rate, gaps are unsupported SV constructs)
+cd ../sv-tests
+make
+```
+
 ## Uninstall
 
 Remove the user-local installation:

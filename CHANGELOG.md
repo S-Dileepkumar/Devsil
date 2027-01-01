@@ -2,6 +2,30 @@
 
 All notable changes to **DevSil** are documented in this file.
 
+## [0.3.0] - 2027-01-01
+
+### Added
+- **Explicit CLI Modes (`T-054`):** `--parse` (parse only), `--compile` (compile only), `--simulate` (explicit simulation mode) for clear stage boundaries.
+- **Transcript Capture (`T-055`):** `--tee <file>` captures all CLI output (stdout+stderr) to file while preserving console behavior and exit status; reports write failures explicitly.
+- **UCIS 1.0 XML Coverage Export (`T-053`):** `--coverage-xml <path>` exports clean-room UCIS 1.0 XML from measured SQLite coverage (FileSet, LineCoverage, AssertionCoverage, ToggleCoverage).
+- **Shift Exponent UB Fix:** Guarded shift-by-width in `native_engine.cc` force command (`width==0` → mask=0) to avoid UB on shift-by-≥64.
+- **Common_Cells Primitive Modules:** Added missing CDC/clock primitives to `external_benchmarks/common_cells/include/common_cells/primitives.sv`:
+  - `tc_sync` (multi-stage synchronizer with `clk_i`/`rst_ni`/`serial_i`/`serial_o`)
+  - `tc_clk_xor2`, `tc_clk_mux2`, `tc_clk_gating`, `tc_clk_or2`, `tc_clk_xor2`
+  - `cc_cdc_reset_ctrlr_half`, `cc_cdc_4phase_src`, `cc_cdc_4phase_dst`, `cc_cdc_reset_ctrlr`
+  - Enables 87% (73/83) common_cells modules to pass
+
+### Fixed
+- **Shift Exponent UB:** Guarded `(1ULL << width)` when `width==0` or `width>=64` in `native_engine.cc` force command (`src/runtime/native_engine.cc:398/406`).
+- **VCD/GTKWave Compatibility:** Added `$timescale`/`$enddefinitions`/`$dumpvars` validation test (`VcdGtkwCompatibility`).
+- **T-054/T-055 CLI Features:** Explicit modes and transcript capture fully implemented.
+
+### Verification
+- **Full CTest regression:** `29/29` suites PASSED (`107s`, real Slang v12.2 + LLVM 18 + Verilator 5.020).
+- **`common_cells`**: `87%` (`73/83`) modules pass (missing submodules in library itself).
+- **`sv-tests`**: `67%` (`484/717`) pass; remaining gaps are unsupported SV constructs (real types, enums, specparams, classes).
+- **All 29 DevSil CTest suites PASS** (`107s`).
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
