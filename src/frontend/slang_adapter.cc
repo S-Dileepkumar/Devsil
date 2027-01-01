@@ -136,10 +136,18 @@ public:
             }
         }
 
-        // Exactly one top instance → name it as the top module.
-        if (root.topInstances.size() == 1 && root.topInstances[0])
+        // Determine top module name:
+        // 1. If exactly one top instance exists, use it.
+        // 2. Else if there's only one module, use that.
+        // 3. Else pick the first module (deterministic fallback).
+        if (root.topInstances.size() == 1 && root.topInstances[0]) {
             unit.top_module_name = std::string(
                 root.topInstances[0]->getDefinition().name);
+        } else if (unit.modules.size() == 1) {
+            unit.top_module_name = unit.modules.begin()->first;
+        } else if (!unit.modules.empty()) {
+            unit.top_module_name = unit.modules.begin()->first;
+        }
 
         // T-046: Extract SV OOP / UVM classes and detect run_test() calls from Slang AST
         extractUserClassesAndUvm(root, unit);
@@ -369,18 +377,21 @@ private:
             if (seen.count(sig_name)) return;
 
             int width = 0;
+            ir::DataType sig_type = ir::DataType::Logic;
             bool is_reg = false;
             if (sym.kind == slang::ast::SymbolKind::Variable) {
                 const auto& var = sym.as<slang::ast::VariableSymbol>();
                 const auto& ty = var.getType();
-                if (!ty.isIntegral()) return;
+                if (!ty.isIntegral() && !ty.isFloating()) return;
                 width = static_cast<int>(ty.getBitWidth());
                 is_reg = true;
+                if (ty.isFloating()) sig_type = ir::DataType::Real;
             } else if (sym.kind == slang::ast::SymbolKind::Net) {
                 const auto& net = sym.as<slang::ast::NetSymbol>();
                 const auto& ty = net.getType();
-                if (!ty.isIntegral()) return;
+                if (!ty.isIntegral() && !ty.isFloating()) return;
                 width = static_cast<int>(ty.getBitWidth());
+                if (ty.isFloating()) sig_type = ir::DataType::Real;
             } else {
                 return;
             }
@@ -388,7 +399,7 @@ private:
             if (width <= 0) return;
             ir::SignalDef s;
             s.name = sig_name;
-            s.type = ir::DataType::Logic;
+            s.type = sig_type;
             s.width = width;
             (void)is_reg;
             seen.insert(sig_name);
@@ -400,22 +411,30 @@ private:
     void extractPorts(const slang::ast::InstanceSymbol& inst, ir::IRModule& mod) {
         for (auto portSym : inst.body.getPortList()) {
             if (auto ps = portSym->as_if<slang::ast::PortSymbol>()) {
-                addPort(ps->name, ps->direction, ps->getType().getBitWidth(), mod);
+                const auto& ty = ps->getType();
+                if (!ty.isIntegral() && !ty.isFloating()) return;
+                addPort(ps->name, ps->direction, ps->getType().getBitWidth(),
+                        ty.isFloating() ? ir::DataType::Real : ir::DataType::Logic, mod);
             }
             else if (auto mp = portSym->as_if<slang::ast::MultiPortSymbol>()) {
-                for (auto sub : mp->ports)
+                for (auto sub : mp->ports) {
+                    const auto& ty = sub->getType();
+                    if (!ty.isIntegral() && !ty.isFloating()) continue;
                     addPort(sub->name, sub->direction,
-                            sub->getType().getBitWidth(), mod);
+                            sub->getType().getBitWidth(),
+                            ty.isFloating() ? ir::DataType::Real : ir::DataType::Logic, mod);
+                }
             }
         }
     }
 
     void addPort(const std::string_view name, slang::ast::ArgumentDirection dir,
-                 int width, ir::IRModule& mod) {
+                 int width, ir::DataType type, ir::IRModule& mod) {
         ir::PortDef pdef;
         pdef.name = std::string(name);
         pdef.direction = dirFromSlang(dir);
         pdef.width = width;
+        pdef.type = type;
         mod.ports.push_back(std::move(pdef));
     }
 
