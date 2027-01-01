@@ -78,7 +78,14 @@ rough
 *.log
 *.tmp
 *.bak
-*.bak-*
+*.bak-
+# Vim/Emacs editor swap/backup files
+*.swp
+*.swo
+*.swpx
+*~
+.*.swp
+.*.swo*
 *.vcd
 example/sanity_checks/reports/
 *.fst
