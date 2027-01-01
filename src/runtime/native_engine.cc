@@ -395,7 +395,7 @@ public:
             auto it = signals_.find(name);
             if (it != signals_.end()) {
                 if (value_str == "x" || value_str == "X") {
-                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((1ULL << it->second.width) - 1);
+                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((it->second.width == 0) ? 0ULL : ((1ULL << it->second.width) - 1));
                     it->second.value = 0;
                     it->second.x_mask = mask;
                     it->second.z_mask = 0;
@@ -403,7 +403,7 @@ public:
                     return true;
                 }
                 if (value_str == "z" || value_str == "Z") {
-                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((1ULL << it->second.width) - 1);
+                    uint64_t mask = (it->second.width >= 64) ? ~0ULL : ((it->second.width == 0) ? 0ULL : ((1ULL << it->second.width) - 1));
                     it->second.value = 0;
                     it->second.x_mask = 0;
                     it->second.z_mask = mask;
