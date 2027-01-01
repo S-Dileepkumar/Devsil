@@ -68,6 +68,7 @@ static void print_usage(const char* prog) {
     std::cerr << "  --coverage-output <path> SQLite coverage DB path (default: coverage.db) (T-011)\n";
     std::cerr << "  --coverage-html <path>   write offline HTML report "
                  "(default: DB path with .html)\n";
+    std::cerr << "  --coverage-xml <path>    write UCIS 1.0 XML coverage report (T-053)\n";
     std::cerr << "  --max-memory <MiB>       coverage DB LRU memory cap in MiB (T-022)\n";
     std::cerr << "  --4state                 enable 4-state (0/1/X/Z) propagation (T-025)\n";
     std::cerr << "  --threads <N>            static partition thread count (default 1) (T-030)\n";
@@ -123,6 +124,7 @@ int main(int argc, char** argv) {
     bool coverage_enabled = false;
     std::string coverage_output;
     std::string coverage_html_output;
+    std::string coverage_xml_output;  // T-053: UCIS XML export
     size_t max_memory_mib = 0;
     std::string clock_port;
     // T-012: random stimulus
@@ -387,6 +389,14 @@ int main(int argc, char** argv) {
                 return 1;
             }
             coverage_html_output = argv[++i];
+            coverage_enabled = true;
+        } else if (arg == "--coverage-xml") {
+            // T-053: UCIS 1.0 XML coverage export
+            if (i + 1 >= argc) {
+                std::cerr << "error: --coverage-xml requires a path\n";
+                return 1;
+            }
+            coverage_xml_output = argv[++i];
             coverage_enabled = true;
         } else if (arg == "--max-memory") {
             if (i + 1 >= argc) {
@@ -1116,6 +1126,16 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::cout << "HTML coverage report: " << coverage_html_path << "\n";
+
+        // T-053: UCIS 1.0 XML coverage export
+        if (!coverage_xml_output.empty()) {
+            if (!devsil::cli::write_ucis_xml(rep, db_path, coverage_xml_output, "0.1.0")) {
+                std::cerr << "error: could not write UCIS XML report to '"
+                          << coverage_xml_output << "'\n";
+                return 1;
+            }
+            std::cout << "UCIS XML coverage report: " << coverage_xml_output << "\n";
+        }
     }
 
     // T-016: runtime diagnostics print through the unified reporter. Exit

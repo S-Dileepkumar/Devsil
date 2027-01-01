@@ -78,5 +78,12 @@ bool write_html_report(const CoverageReport& report,
                        uint64_t branch_arms_hit,
                        uint64_t branch_arms_total);
 
+// T-053: Export coverage data to UCIS 1.0 XML format.
+// Generates clean-room XML from measured SQLite coverage data.
+bool write_ucis_xml(const CoverageReport& report,
+                    const std::string& db_path,
+                    const std::string& xml_path,
+                    const std::string& tool_version);
+
 }  // namespace cli
 }  // namespace devsil

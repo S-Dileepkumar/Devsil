@@ -791,5 +791,74 @@ bool write_html_report(const CoverageReport& report,
     return out.good();
 }
 
+bool write_ucis_xml(const CoverageReport& report,
+                    const std::string& db_path,
+                    const std::string& xml_path,
+                    const std::string& tool_version) {
+    std::ofstream out(xml_path);
+    if (!out.is_open()) return false;
+
+    out << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    out << "<UCIS xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n"
+        << "        xsi:noNamespaceSchemaLocation=\"ucis10.xsd\">\n";
+
+    // Covergroup (placeholder - no coverage collected)
+    out << "  <Covergroup id=\"-1\" name=\"DevSil_Coverage\">\n";
+    out << "    <Comment>No covergroup instrumentation in MVP; functional coverage deferred</Comment>\n";
+    out << "  </Covergroup>\n";
+
+    // File list
+    out << "  <FileSet id=\"-1\" name=\"CoverageFiles\">\n";
+    for (const auto& file : report.files) {
+        out << "    <File id=\"" << file.path << "\"/>\n";
+    }
+    out << "  </FileSet>\n";
+
+    // Line coverage
+    out << "  <CoverageData id=\"-1\" totalTarget=\"0\">\n";
+    out << "    <LineCoverage>\n";
+    for (const auto& file : report.files) {
+        for (const auto& [line, metrics] : file.lines) {
+            if (!metrics.instrumented) continue;
+            out << "      <Line id=\"" << file.path << ":" << line << "\" "
+                << "hits=\"" << metrics.hits << "\" status=\""
+                << ((metrics.hits > 0) ? "covered" : "uncovered") << "\"/>\n";
+        }
+    }
+    out << "    </LineCoverage>\n";
+
+    // Assertion coverage
+    out << "    <AssertionCoverage>\n";
+    out << "      <TotalAssertions>" << report.total_assertions << "</TotalAssertions>\n";
+    out << "      <Passed>" << report.assertion_pass << "</Passed>\n";
+    out << "      <Failed>" << report.assertion_fail << "</Failed>\n";
+    out << "    </AssertionCoverage>\n";
+
+    // Toggle coverage
+    out << "    <ToggleCoverage>\n";
+    out << "      <TotalSignals>" << report.signals_toggled << "</TotalSignals>\n";
+    out << "      <TotalToggles>" << report.total_toggles << "</TotalToggles>\n";
+    for (const auto& toggle : report.toggles) {
+        const int bit = toggle.bit;
+        const uint64_t sig = toggle.signal_id;
+        out << "      <Toggle id=\"" << toggle.signal_name << "[" << bit << "]\" "
+            << "signal_id=\"" << sig << "\" toggles=\"" << toggle.toggles << "\"/>\n";
+    }
+    out << "    </ToggleCoverage>\n";
+
+    // Metadata
+    out << "    <Metadata>\n";
+    out << "      <Tool>DevSil " << tool_version << "</Tool>\n";
+    out << "      <DatabaseSource>" << db_path << "</DatabaseSource>\n";
+    out << "      <ExportTime>" << generation_time_utc() << "</ExportTime>\n";
+    out << "    </Metadata>\n";
+
+    out << "  </CoverageData>\n";
+    out << "</UCIS>\n";
+
+    out.flush();
+    return out.good();
+}
+
 }  // namespace cli
 }  // namespace devsil
