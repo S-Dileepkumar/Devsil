@@ -54,6 +54,10 @@ static void print_usage(const char* prog) {
     std::cerr << "  -v <file>                library file for unresolved modules\n";
     std::cerr << "  +libext+<ext>            library file extension(s) (e.g. +libext+.sv+.v)\n";
     std::cerr << "  --sim-json               emit structured JSON simulation summary for CI/AI tools\n";
+    std::cerr << "  --parse                  parse only; no simulation (T-054)\n";
+    std::cerr << "  --compile                compile only; emit IR/LLVM if available (T-054)\n";
+    std::cerr << "  --simulate               simulate only (default positional behavior) (T-054)\n";
+    std::cerr << "  --tee <file>             capture CLI output to file (T-055)\n";
     std::cerr << "Options:\n";
     std::cerr << "  --sim native|verilator|compiled  run simulation (native, external Verilator, or LLVM compiled kernel)\n";
     std::cerr << "  --top <module>           top module name (default: auto-detected from IR)\n";
@@ -106,6 +110,23 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // T-055: tee file capture - opened lazily when --tee flag is parsed
+    std::ofstream tee_stream;
+    std::streambuf* original_cout_buf = nullptr;
+    std::streambuf* original_cerr_buf = nullptr;
+
+    auto tee_cleanup = [&]() {
+        if (original_cout_buf) {
+            std::cout.rdbuf(original_cout_buf);
+        }
+        if (original_cerr_buf) {
+            std::cerr.rdbuf(original_cerr_buf);
+        }
+        if (tee_stream.is_open()) {
+            tee_stream.close();
+        }
+    };
+
     std::vector<std::string> source_files;
     std::vector<std::string> include_paths;
     std::vector<std::string> defines;
@@ -125,6 +146,9 @@ int main(int argc, char** argv) {
     std::string coverage_output;
     std::string coverage_html_output;
     std::string coverage_xml_output;  // T-053: UCIS XML export
+    bool parse_only = false;          // T-054: --parse mode
+    bool compile_only = false;        // T-054: --compile mode
+    std::string tee_file;             // T-055: --tee transcript capture
     size_t max_memory_mib = 0;
     std::string clock_port;
     // T-012: random stimulus
@@ -398,6 +422,18 @@ int main(int argc, char** argv) {
             }
             coverage_xml_output = argv[++i];
             coverage_enabled = true;
+        } else if (arg == "--parse") {
+            parse_only = true;
+        } else if (arg == "--compile") {
+            compile_only = true;
+        } else if (arg == "--simulate") {
+            // explicit simulate mode; just sets the flag
+        } else if (arg == "--tee") {
+            if (i + 1 >= argc) {
+                std::cerr << "error: --tee requires a file path\n";
+                return 1;
+            }
+            tee_file = argv[++i];
         } else if (arg == "--max-memory") {
             if (i + 1 >= argc) {
                 std::cerr << "error: --max-memory requires a MiB value\n";
@@ -708,9 +744,22 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // T-055: tee file capture setup
+    if (!tee_file.empty()) {
+        tee_stream.open(tee_file, std::ios::out | std::ios::app);
+        if (!tee_stream.is_open()) {
+            std::cerr << "error: could not open tee file '" << tee_file << "' for writing\n";
+            return 1;
+        }
+        // Capture both stdout and stderr
+        original_cout_buf = std::cout.rdbuf(tee_stream.rdbuf());
+        original_cerr_buf = std::cerr.rdbuf(tee_stream.rdbuf());
+    }
+
     if (source_files.empty()) {
         std::cerr << "error: no input source files provided\n";
         print_usage(argv[0]);
+        tee_cleanup();
         return 1;
     }
     sv_path = source_files.front();
@@ -895,9 +944,86 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // T-054: --parse mode - just parse and exit
+    if (parse_only) {
+        std::cout << "=== Parse Only Mode ===\n";
+        std::cout << "Frontend version: " << parser->get_version() << "\n";
+        std::cout << "Top module: " << unit.top_module_name << "\n";
+        std::cout << "Modules found: " << unit.modules.size() << "\n";
+        std::cout << "Diagnostics: " << unit.diagnostics.size() << "\n";
+
+        const auto frontend_exit = ir::report_diagnostics(unit.diagnostics, ropts, std::cout);
+        int exit_code = static_cast<int>(frontend_exit);
+        tee_cleanup();
+        return exit_code;
+    }
+
+    // T-054: --compile mode - compile and exit
+    if (compile_only) {
+        std::cout << "=== Compile Only Mode ===\n";
+        std::cout << "Frontend version: " << parser->get_version() << "\n";
+        std::cout << "Top module: " << unit.top_module_name << "\n";
+
+        const auto frontend_exit = ir::report_diagnostics(unit.diagnostics, ropts, std::cout);
+        if (frontend_exit != ir::DiagExitCode::Pass)
+            return static_cast<int>(frontend_exit);
+
+        auto backend = compiler::create_backend();
+        const std::string artifact_key =
+            devsil::compiler::CacheBackend::compute_artifact_key(
+                {sv_path}, "CMakeLists.txt", "Release", "",
+                backend->get_backend_name(), opt_level);
+        const std::string artifact_target = "DevSil_art";
+
+        compiler::CompileRequest req;
+        compiler::CompileResponse cresp;
+        bool artifact_cached = false;
+#ifdef DEV_SIL_SMART_REBUILDS
+        if (!force_rebuild)
+        {
+            auto cached = devsil::compiler::CacheBackend::get(artifact_key, artifact_target);
+            if (!cached.empty())
+            {
+                cresp.status = compiler::CompileResponse::Status::CacheHit;
+                cresp.object_file = cached.string();
+                artifact_cached = true;
+            }
+        }
+#endif
+        if (!artifact_cached)
+        {
+            req.ir = std::move(unit);
+            req.options.opt_level = opt_level;
+            req.workdir = "build/ll";
+            cresp = backend->compile(req);
+#ifdef DEV_SIL_SMART_REBUILDS
+            if (!force_rebuild &&
+                cresp.status == compiler::CompileResponse::Status::Success)
+            {
+                devsil::compiler::CacheBackend::put(artifact_key, artifact_target,
+                                                    cresp.object_file);
+            }
+#endif
+        }
+        const char* status_word =
+            cresp.status == compiler::CompileResponse::Status::CacheHit ? "cache-hit"
+            : cresp.status == compiler::CompileResponse::Status::Success ? "success"
+            : cresp.status == compiler::CompileResponse::Status::Failed ? "failed"
+            : "not-implemented";
+        std::cout << "Compile (opt-level " << opt_level << "): " << status_word << "\n";
+        if (!cresp.object_file.empty())
+            std::cout << "Object file: " << cresp.object_file << "\n";
+        for (const auto& d : cresp.diagnostics)
+            std::cout << "  [BACKEND] " << d.message << "\n";
+
+        tee_cleanup();
+        return 0;
+    }
+
     // T-011: inline coverage collection is currently implemented by native only.
     if (coverage_enabled && sim_backend != "native") {
         std::cerr << "error: coverage reports currently require --sim native\n";
+        tee_cleanup();
         return 1;
     }
     // T-011: --coverage-output without --coverage is a no-op; warn.
@@ -925,17 +1051,20 @@ int main(int argc, char** argv) {
         };
         if (same_path(db_path, coverage_html_path)) {
             std::cerr << "error: --coverage-html must not overwrite the coverage database\n";
+            tee_cleanup();
             return 1;
         }
         for (const auto& source : source_files) {
             if (same_path(source, db_path)) {
                 std::cerr << "error: --coverage-output must not overwrite source file '"
                           << source << "'\n";
+                tee_cleanup();
                 return 1;
             }
             if (same_path(source, coverage_html_path)) {
                 std::cerr << "error: --coverage-html must not overwrite source file '"
                           << source << "'\n";
+                tee_cleanup();
                 return 1;
             }
         }
@@ -945,6 +1074,7 @@ int main(int argc, char** argv) {
     if (cache_status_only) {
         // --cache-status is report-mode-only; sim mode has no cache GET path.
         std::cerr << "error: --cache-status requires report mode (no --sim flag)\n";
+        tee_cleanup();
         return 1;
     }
 
@@ -952,8 +1082,10 @@ int main(int argc, char** argv) {
     // broken designs never silently simulate and report Status: Pass.
     const auto sim_frontend_exit =
         ir::report_diagnostics(unit.diagnostics, ropts, std::cout);
-    if (sim_frontend_exit != ir::DiagExitCode::Pass)
+    if (sim_frontend_exit != ir::DiagExitCode::Pass) {
+        tee_cleanup();
         return static_cast<int>(sim_frontend_exit);
+    }
 
     // Resolve top module name
     if (top_module.empty()) {
@@ -961,6 +1093,7 @@ int main(int argc, char** argv) {
     }
     if (top_module.empty()) {
         std::cerr << "error: could not determine top module (use --top)\n";
+        tee_cleanup();
         return 1;
     }
 
@@ -981,6 +1114,7 @@ int main(int argc, char** argv) {
 
     if (!engine) {
         std::cerr << "error: failed to create simulator for backend: " << sim_backend << "\n";
+        tee_cleanup();
         return 1;
     }
 
@@ -1106,6 +1240,7 @@ int main(int argc, char** argv) {
     if (config.coverage_enabled) {
         if (!result.coverage_data_written) {
             std::cerr << "error: coverage database write failed; HTML report not generated\n";
+            tee_cleanup();
             return 1;
         }
         const std::string db_path =
@@ -1113,6 +1248,7 @@ int main(int argc, char** argv) {
         const auto rep = devsil::cli::read_coverage_db(db_path);
         if (!rep.db_openable) {
             std::cerr << "error: could not read coverage database '" << db_path << "'\n";
+            tee_cleanup();
             return 1;
         }
         std::cout << "\n"
@@ -1123,6 +1259,7 @@ int main(int argc, char** argv) {
         if (!report_written) {
             std::cerr << "error: could not write coverage HTML report to '"
                       << coverage_html_path << "'\n";
+            tee_cleanup();
             return 1;
         }
         std::cout << "HTML coverage report: " << coverage_html_path << "\n";
@@ -1132,6 +1269,7 @@ int main(int argc, char** argv) {
             if (!devsil::cli::write_ucis_xml(rep, db_path, coverage_xml_output, "0.1.0")) {
                 std::cerr << "error: could not write UCIS XML report to '"
                           << coverage_xml_output << "'\n";
+                tee_cleanup();
                 return 1;
             }
             std::cout << "UCIS XML coverage report: " << coverage_xml_output << "\n";
@@ -1150,5 +1288,18 @@ int main(int argc, char** argv) {
 
     // If coverage was enabled but write_db failed, the engine already set
     // result.status = Error; we just propagate the exit code.
-    return (result.status == runtime::SimResult::Status::Pass) ? 0 : 1;
+    int exit_code = (result.status == runtime::SimResult::Status::Pass) ? 0 : 1;
+
+    // T-055: restore original streams and close tee file
+    if (original_cout_buf) {
+        std::cout.rdbuf(original_cout_buf);
+    }
+    if (original_cerr_buf) {
+        std::cerr.rdbuf(original_cerr_buf);
+    }
+    if (tee_stream.is_open()) {
+        tee_stream.close();
+    }
+
+    return exit_code;
 }
